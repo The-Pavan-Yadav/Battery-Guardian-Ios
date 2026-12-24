@@ -4,8 +4,8 @@ import Observation
 @MainActor
 @Observable
 final class BatteryMenuBarViewModel {
-    static let maxLiveSamples = 180
-    static let liveSamplingInterval: TimeInterval = 10
+    nonisolated static let maxLiveSamples = 180
+    nonisolated static let liveSamplingInterval: TimeInterval = 10
 
     var selectedSection: DashboardSection = .overview
 
