@@ -81,9 +81,6 @@ struct AnalyticsView: View {
             .padding(24)
         }
         .background(DashboardTheme.background)
-        .onAppear {
-            viewModel.reloadAnalytics()
-        }
     }
 
     private var headerRow: some View {
@@ -132,6 +129,8 @@ struct AnalyticsView: View {
                         )
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Show \(range.description)")
+                .accessibilityAddTraits(viewModel.analyticsRange == range ? .isSelected : [])
             }
         }
         .padding(3)
@@ -189,7 +188,7 @@ struct AnalyticsView: View {
         let isCharging = session.kind == .charging
         let accent = isCharging ? DashboardTheme.accent : DashboardTheme.warning
 
-        return HStack(spacing: 12) {
+        return HStack(spacing: 10) {
             Image(systemName: isCharging ? "bolt.fill" : "battery.50percent")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(accent)
@@ -208,15 +207,18 @@ struct AnalyticsView: View {
                     .font(.system(size: 11))
                     .monospacedDigit()
                     .foregroundStyle(DashboardTheme.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
 
-            Spacer()
+            Spacer(minLength: 6)
 
             if let startPct = session.startPercentage, let endPct = session.endPercentage {
                 Text("\(startPct)% → \(endPct)%")
                     .font(.system(size: 12, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(DashboardTheme.textSecondary)
+                    .lineLimit(1)
             }
 
             if let avgWatts = session.averagePowerWatts {
@@ -224,14 +226,16 @@ struct AnalyticsView: View {
                     .font(.system(size: 12, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(isCharging ? DashboardTheme.accent : DashboardTheme.textSecondary)
-                    .frame(width: 68, alignment: .trailing)
+                    .frame(width: 62, alignment: .trailing)
+                    .lineLimit(1)
             }
 
             Text(session.formattedDuration)
                 .font(.system(size: 12, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(DashboardTheme.textPrimary)
-                .frame(width: 62, alignment: .trailing)
+                .frame(width: 56, alignment: .trailing)
+                .lineLimit(1)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)

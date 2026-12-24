@@ -20,11 +20,12 @@ struct BatteryPopoverView: View {
             VStack(spacing: 4) {
                 Button("Open Dashboard") {
                     openWindow(id: "dashboard")
-                    NSApplication.shared.activate(ignoringOtherApps: true)
+                    NSApplication.shared.activate()
                 }
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 3)
+                .accessibilityHint("Opens the main Battery Guardian dashboard window")
 
                 Button("Quit Battery Guardian") {
                     NSApplication.shared.terminate(nil)
@@ -54,6 +55,8 @@ struct BatteryPopoverView: View {
                 Text(viewModel.chargingStatusText)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
 
             Spacer(minLength: 8)

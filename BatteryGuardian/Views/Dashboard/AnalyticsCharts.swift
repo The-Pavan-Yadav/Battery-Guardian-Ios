@@ -431,9 +431,22 @@ private func nearestPoint<V: Equatable & Sendable>(
     to targetDate: Date?
 ) -> ChartPoint<V>? {
     guard let targetDate, !points.isEmpty else { return nil }
-    return points.min { lhs, rhs in
-        abs(lhs.timestamp.timeIntervalSince(targetDate)) < abs(rhs.timestamp.timeIntervalSince(targetDate))
+    var low = 0
+    var high = points.count - 1
+    while low < high {
+        let mid = (low + high) / 2
+        if points[mid].timestamp < targetDate {
+            low = mid + 1
+        } else {
+            high = mid
+        }
     }
+    if low > 0 {
+        let prevDiff = abs(points[low - 1].timestamp.timeIntervalSince(targetDate))
+        let currDiff = abs(points[low].timestamp.timeIntervalSince(targetDate))
+        return prevDiff <= currDiff ? points[low - 1] : points[low]
+    }
+    return points[low]
 }
 
 private func singlePointSegmentSet<V: Equatable & Sendable>(in points: [ChartPoint<V>]) -> Set<Int> {

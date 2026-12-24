@@ -7,6 +7,7 @@ final class BatteryMenuBarViewModel {
     nonisolated static let maxLiveSamples = 180
     nonisolated static let liveSamplingInterval: TimeInterval = 10
     nonisolated static let retentionCheckInterval: TimeInterval = 3_600
+    nonisolated static let freshReadingReuseWindow: TimeInterval = 2.0
 
     var selectedSection: DashboardSection = .overview
 
@@ -30,6 +31,7 @@ final class BatteryMenuBarViewModel {
     private(set) var totalStoredRecords: Int = 0
     private(set) var databaseSizeBytes: Int64?
     private(set) var isDashboardVisible = false
+    private(set) var isLoadingAnalytics = false
 
     private let service: BatteryMonitoring
     private let historyStore: BatteryHistoryStoring?
@@ -37,13 +39,17 @@ final class BatteryMenuBarViewModel {
     private let loginItemService: LoginItemManaging
     private let lifecycleObserver: SystemPowerLifecycleObserving
     private let customSamplingInterval: TimeInterval?
+    private let storageQueue = DispatchQueue(label: "com.batteryguardian.storage", qos: .utility)
 
     private var isMonitoring = false
     private var isSystemAsleep = false
     private var samplingTimer: Timer?
     private var historyTimer: Timer?
+    private var lastRefreshDate: Date?
     private var lastHistoricalSaveDate: Date?
     private var lastRetentionCheckDate: Date?
+    private var analyticsRequestID = 0
+    private var hasLoadedAnalyticsOnce = false
 
     init(
         service: BatteryMonitoring = IOKitBatteryService(),
@@ -346,11 +352,13 @@ final class BatteryMenuBarViewModel {
         case .success(let latestStatus):
             status = latestStatus
             errorMessage = nil
+            lastRefreshDate = Date()
             recordLiveSample(from: latestStatus)
             persistIfNeeded(latestStatus: latestStatus, previousStatus: previousStatus, explicitEvent: explicitEvent)
         case .failure(let error):
             status = nil
             errorMessage = error.errorDescription
+            lastRefreshDate = Date()
         }
     }
 
@@ -394,8 +402,15 @@ final class BatteryMenuBarViewModel {
         isDashboardVisible = visible
 
         if visible {
-            refresh(recordEvent: nil)
-            reloadAnalytics()
+            // Avoid a redundant immediate IOKit read when a fresh reading was just taken.
+            if let lastRefreshDate, Date().timeIntervalSince(lastRefreshDate) < 1.0 {
+                if !hasLoadedAnalyticsOnce {
+                    reloadAnalytics()
+                }
+            } else {
+                refresh(recordEvent: nil)
+                reloadAnalytics()
+            }
             if !isSystemAsleep {
                 startSamplingTimer()
             }
@@ -404,6 +419,8 @@ final class BatteryMenuBarViewModel {
         }
     }
 
+    /// Loads historical records and computes analytics entirely off the main thread.
+    /// Supersedes older in-flight requests when the user switches time ranges rapidly.
     func reloadAnalytics() {
         guard let historyStore else {
             analyticsSummary = BatteryAnalyticsCalculator.summarize(
@@ -413,23 +430,64 @@ final class BatteryMenuBarViewModel {
             )
             totalStoredRecords = 0
             databaseSizeBytes = nil
+            isLoadingAnalytics = false
+            hasLoadedAnalyticsOnce = true
             return
         }
 
-        let startDate = analyticsRange.startDate()
-        switch historyStore.fetchRecords(from: startDate, to: nil) {
-        case .success(let records):
-            analyticsSummary = BatteryAnalyticsCalculator.summarize(
-                records: records,
-                range: analyticsRange,
-                expectedSamplingInterval: preferences.historySamplingInterval.seconds
-            )
-            storageErrorMessage = nil
-        case .failure(let error):
-            storageErrorMessage = error.errorDescription
-        }
+        analyticsRequestID += 1
+        let requestID = analyticsRequestID
+        let range = analyticsRange
+        let startDate = range.startDate()
+        let samplingInterval = preferences.historySamplingInterval.seconds
+        isLoadingAnalytics = true
 
-        updateStorageMetrics()
+        storageQueue.async { [weak self] in
+            let fetchResult = historyStore.fetchRecords(from: startDate, to: nil)
+            let countResult = historyStore.recordCount()
+            let sizeBytes = historyStore.databaseSizeBytes()
+
+            let computedSummary: BatteryAnalyticsSummary?
+            let fetchError: String?
+            switch fetchResult {
+            case .success(let records):
+                computedSummary = BatteryAnalyticsCalculator.summarize(
+                    records: records,
+                    range: range,
+                    expectedSamplingInterval: samplingInterval
+                )
+                fetchError = nil
+            case .failure(let error):
+                computedSummary = nil
+                fetchError = error.errorDescription
+            }
+
+            let countValue: Int?
+            if case .success(let count) = countResult {
+                countValue = count
+            } else {
+                countValue = nil
+            }
+
+            Task { @MainActor [weak self] in
+                guard let self, requestID == self.analyticsRequestID else { return }
+                self.isLoadingAnalytics = false
+                self.hasLoadedAnalyticsOnce = true
+                if let computedSummary {
+                    self.analyticsSummary = computedSummary
+                }
+                if let countValue {
+                    self.totalStoredRecords = countValue
+                }
+                self.databaseSizeBytes = sizeBytes
+                self.storageErrorMessage = fetchError
+            }
+        }
+    }
+
+    /// Synchronous helper strictly for deterministic unit tests.
+    func flushStorageForTesting() {
+        storageQueue.sync {}
     }
 
     // MARK: - Preferences Management
@@ -496,34 +554,63 @@ final class BatteryMenuBarViewModel {
         reloadAnalytics()
     }
 
-    func clearHistory() -> Result<Void, BatteryStorageError> {
+    func clearHistoryAsync() async -> Result<Void, BatteryStorageError> {
         guard let historyStore else {
             return .success(())
         }
-        switch historyStore.clearAllRecords() {
+        let result: Result<Void, BatteryStorageError> = await withCheckedContinuation { continuation in
+            storageQueue.async {
+                continuation.resume(returning: historyStore.clearAllRecords())
+            }
+        }
+        switch result {
         case .success:
             lastHistoricalSaveDate = nil
             storageErrorMessage = nil
             reloadAnalytics()
-            return .success(())
         case .failure(let error):
             storageErrorMessage = error.errorDescription
-            return .failure(error)
         }
+        return result
     }
 
-    func exportHistoryCSV() -> Result<(csv: String, count: Int), BatteryStorageError> {
+    func exportHistoryCSVAsync() async -> Result<(csv: String, count: Int), BatteryStorageError> {
         guard let historyStore else {
             return .success((csv: BatteryCSVExporter.export(records: [], temperatureUnit: preferences.temperatureUnit), count: 0))
         }
-        switch historyStore.fetchRecords(from: nil, to: nil) {
-        case .success(let records):
-            let csv = BatteryCSVExporter.export(records: records, temperatureUnit: preferences.temperatureUnit)
-            return .success((csv: csv, count: records.count))
-        case .failure(let error):
-            storageErrorMessage = error.errorDescription
-            return .failure(error)
+        let unit = preferences.temperatureUnit
+        let result: Result<(csv: String, count: Int), BatteryStorageError> = await withCheckedContinuation { continuation in
+            storageQueue.async {
+                switch historyStore.fetchRecords(from: nil, to: nil) {
+                case .success(let records):
+                    let csv = BatteryCSVExporter.export(records: records, temperatureUnit: unit)
+                    continuation.resume(returning: .success((csv: csv, count: records.count)))
+                case .failure(let error):
+                    continuation.resume(returning: .failure(error))
+                }
+            }
         }
+        if case .failure(let error) = result {
+            storageErrorMessage = error.errorDescription
+        }
+        return result
+    }
+
+    /// Loads deterministic test fixtures into the analytics view (used strictly by CI snapshot tests).
+    func applySnapshotStateForTesting(
+        status: BatteryStatus?,
+        liveSamples: [BatterySample],
+        analyticsSummary: BatteryAnalyticsSummary,
+        totalStoredRecords: Int,
+        databaseSizeBytes: Int64?
+    ) {
+        self.status = status
+        self.errorMessage = nil
+        self.storageErrorMessage = nil
+        self.liveSamples = liveSamples
+        self.analyticsSummary = analyticsSummary
+        self.totalStoredRecords = totalStoredRecords
+        self.databaseSizeBytes = databaseSizeBytes
     }
 
     // MARK: - Private Helpers
@@ -568,7 +655,15 @@ final class BatteryMenuBarViewModel {
         let interval = preferences.historySamplingInterval.seconds
         let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.refresh(recordEvent: .sample)
+                guard let self else { return }
+                // Reuse the fresh reading if the live dashboard timer already queried IOKit recently.
+                if let lastRefreshDate = self.lastRefreshDate,
+                   let currentStatus = self.status,
+                   Date().timeIntervalSince(lastRefreshDate) < Self.freshReadingReuseWindow {
+                    self.persistIfNeeded(latestStatus: currentStatus, previousStatus: currentStatus, explicitEvent: .sample)
+                } else {
+                    self.refresh(recordEvent: .sample)
+                }
             }
         }
         timer.tolerance = min(interval * 0.1, 30.0)
@@ -616,19 +711,49 @@ final class BatteryMenuBarViewModel {
         guard let eventToStore else { return }
 
         let record = HistoricalBatteryRecord(status: latestStatus, eventType: eventToStore)
-        switch historyStore.insert(record) {
-        case .success(let inserted):
-            if inserted {
-                lastHistoricalSaveDate = latestStatus.lastUpdated
-                pruneExpiredHistoryIfNeeded(force: false)
-                if isDashboardVisible && (selectedSection == .analytics || selectedSection == .settings) {
-                    reloadAnalytics()
-                } else {
-                    updateStorageMetrics()
-                }
+        let retentionCutoff: Date?
+        let now = Date()
+        if let lastCheck = lastRetentionCheckDate, now.timeIntervalSince(lastCheck) < Self.retentionCheckInterval {
+            retentionCutoff = nil
+        } else {
+            lastRetentionCheckDate = now
+            retentionCutoff = preferences.retentionPeriod.cutoffDate(relativeTo: now)
+        }
+
+        storageQueue.async { [weak self] in
+            let insertResult = historyStore.insert(record)
+            var pruneError: String?
+            if let retentionCutoff, case .failure(let error) = historyStore.pruneRecords(olderThan: retentionCutoff) {
+                pruneError = error.errorDescription
             }
-        case .failure(let error):
-            storageErrorMessage = error.errorDescription
+
+            let countValue: Int?
+            if case .success(let count) = historyStore.recordCount() {
+                countValue = count
+            } else {
+                countValue = nil
+            }
+            let sizeBytes = historyStore.databaseSizeBytes()
+
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                switch insertResult {
+                case .success(let inserted):
+                    if inserted {
+                        self.lastHistoricalSaveDate = latestStatus.lastUpdated
+                        if self.isDashboardVisible && self.selectedSection == .analytics {
+                            self.reloadAnalytics()
+                        }
+                    }
+                    self.storageErrorMessage = pruneError
+                case .failure(let error):
+                    self.storageErrorMessage = error.errorDescription
+                }
+                if let countValue {
+                    self.totalStoredRecords = countValue
+                }
+                self.databaseSizeBytes = sizeBytes
+            }
         }
     }
 
@@ -640,21 +765,13 @@ final class BatteryMenuBarViewModel {
         }
         lastRetentionCheckDate = now
         let cutoff = preferences.retentionPeriod.cutoffDate(relativeTo: now)
-        if case .failure(let error) = historyStore.pruneRecords(olderThan: cutoff) {
-            storageErrorMessage = error.errorDescription
+        storageQueue.async { [weak self] in
+            if case .failure(let error) = historyStore.pruneRecords(olderThan: cutoff) {
+                Task { @MainActor [weak self] in
+                    self?.storageErrorMessage = error.errorDescription
+                }
+            }
         }
-    }
-
-    private func updateStorageMetrics() {
-        guard let historyStore else {
-            totalStoredRecords = 0
-            databaseSizeBytes = nil
-            return
-        }
-        if case .success(let count) = historyStore.recordCount() {
-            totalStoredRecords = count
-        }
-        databaseSizeBytes = historyStore.databaseSizeBytes()
     }
 
     private func recordLiveSample(from status: BatteryStatus) {

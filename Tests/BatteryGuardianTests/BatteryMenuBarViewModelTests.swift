@@ -324,8 +324,10 @@ final class BatteryMenuBarViewModelTests: XCTestCase {
     func testTemperatureParsingValidatesRangeAndConvertsCentiKelvin() {
         XCTAssertEqual(IOKitBatteryService.parseTemperatureCelsius(from: 30_015) ?? 0, 27.0, accuracy: 0.01)
         XCTAssertEqual(IOKitBatteryService.parseTemperatureCelsius(from: 31_315) ?? 0, 40.0, accuracy: 0.01)
+        XCTAssertEqual(IOKitBatteryService.parseTemperatureCelsius(from: 3_750) ?? 0, 37.5, accuracy: 0.01)
+        XCTAssertEqual(IOKitBatteryService.parseTemperatureCelsius(from: 100) ?? 0, 1.0, accuracy: 0.01)
         XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: 0))
-        XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: 100))
+        XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: -500))
         XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: 60_000))
         XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: nil))
     }

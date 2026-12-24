@@ -50,6 +50,30 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             DEVELOPMENT_TEAM=""
 
+      - name: Generate Dashboard Screenshots
+        run: |
+          mkdir -p "$RUNNER_TEMP/screenshots"
+          TEST_RUNNER_GENERATE_SCREENSHOTS=1 \
+          TEST_RUNNER_SCREENSHOT_DIR="$RUNNER_TEMP/screenshots" \
+          xcodebuild test \
+            -project BatteryGuardian.xcodeproj \
+            -scheme BatteryGuardian \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            -only-testing:BatteryGuardianTests/DashboardSnapshotTests \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM=""
+          ls -lh "$RUNNER_TEMP/screenshots"
+
+      - name: Upload Dashboard Screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-dashboard-screenshots
+          path: ${{ runner.temp }}/screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Build Release
         run: |
           xcodebuild build \

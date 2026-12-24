@@ -278,11 +278,14 @@ final class SQLiteBatteryHistoryStore: BatteryHistoryStoring, @unchecked Sendabl
             return .failure(.openFailed("Database handle is closed."))
         }
 
+        let hadRows = (try? countLocked(db: db)) ?? 0 > 0
         guard sqlite3_exec(db, "DELETE FROM battery_history;", nil, nil, nil) == SQLITE_OK else {
             return .failure(.writeFailed(String(cString: sqlite3_errmsg(db))))
         }
 
-        sqlite3_exec(db, "VACUUM;", nil, nil, nil)
+        if hadRows && fileURL != nil {
+            sqlite3_exec(db, "VACUUM;", nil, nil, nil)
+        }
         return .success(())
     }
 
@@ -301,15 +304,30 @@ final class SQLiteBatteryHistoryStore: BatteryHistoryStoring, @unchecked Sendabl
         return found ? total : nil
     }
 
+    private func countLocked(db: OpaquePointer) throws -> Int {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM battery_history;", -1, &statement, nil) == SQLITE_OK,
+              let statement else {
+            throw BatteryStorageError.readFailed(String(cString: sqlite3_errmsg(db)))
+        }
+        defer { sqlite3_finalize(statement) }
+        guard sqlite3_step(statement) == SQLITE_ROW else {
+            throw BatteryStorageError.readFailed(String(cString: sqlite3_errmsg(db)))
+        }
+        return Int(sqlite3_column_int64(statement, 0))
+    }
+
     private func configureAndCreateSchema() throws {
         guard let db else {
             throw BatteryStorageError.openFailed("Database handle is closed.")
         }
 
+        sqlite3_busy_timeout(db, 2_000)
         if fileURL != nil {
             sqlite3_exec(db, "PRAGMA journal_mode = WAL;", nil, nil, nil)
         }
         sqlite3_exec(db, "PRAGMA synchronous = NORMAL;", nil, nil, nil)
+        sqlite3_exec(db, "PRAGMA temp_store = MEMORY;", nil, nil, nil)
 
         let schemaSQL = """
         CREATE TABLE IF NOT EXISTS battery_history (

@@ -17,6 +17,7 @@ struct MenuBarLabelView: View {
                     .monospacedDigit()
             }
         }
+        .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(viewModel.accessibilitySummary)
     }

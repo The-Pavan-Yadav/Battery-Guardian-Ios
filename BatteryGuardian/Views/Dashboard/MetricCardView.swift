@@ -28,6 +28,7 @@ struct MetricCardView: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(DashboardTheme.textSecondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.82)
 
                 Spacer(minLength: 0)
             }
@@ -38,12 +39,13 @@ struct MetricCardView: View {
                     .monospacedDigit()
                     .foregroundStyle(isUnavailable ? DashboardTheme.textTertiary : valueColor)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.75)
 
                 Text(subtitle)
                     .font(.system(size: 11.5, weight: .regular))
                     .foregroundStyle(DashboardTheme.textTertiary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

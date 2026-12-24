@@ -45,6 +45,7 @@
 		544CAA70A0F65400A9AC6189 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 340289875D27519D07532098 /* libsqlite3.tbd */; };
 		BC837A5032425A0E059AD2C1 /* BatteryMenuBarViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6E2BC16E090AFE994BDD007 /* BatteryMenuBarViewModelTests.swift */; };
 		25D9CCA8B5088A17ACCA46AC /* BatteryPersistenceAndAnalyticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A4C084F84AADF568D738E9 /* BatteryPersistenceAndAnalyticsTests.swift */; };
+		39E2E83CD2C745316B39A72A /* DashboardSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2B3F98A3B60FA87A1D693AB /* DashboardSnapshotTests.swift */; };
 		963362BBD8CE60A14AA61B35 /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BECCEC40E2E8CD4DD5AE9343 /* IOKit.framework */; };
 /* End PBXBuildFile section */
 
@@ -95,6 +96,7 @@
 		134FEE09D7404BEDC0C77E24 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		D6E2BC16E090AFE994BDD007 /* BatteryMenuBarViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryMenuBarViewModelTests.swift; sourceTree = "<group>"; };
 		F3A4C084F84AADF568D738E9 /* BatteryPersistenceAndAnalyticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryPersistenceAndAnalyticsTests.swift; sourceTree = "<group>"; };
+		A2B3F98A3B60FA87A1D693AB /* DashboardSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardSnapshotTests.swift; sourceTree = "<group>"; };
 		BECCEC40E2E8CD4DD5AE9343 /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
 		A7FF46557AA5DA267B47A841 /* Charts.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Charts.framework; path = System/Library/Frameworks/Charts.framework; sourceTree = SDKROOT; };
 		7317B22F325D5AC0FB19CBAF /* ServiceManagement.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ServiceManagement.framework; path = System/Library/Frameworks/ServiceManagement.framework; sourceTree = SDKROOT; };
@@ -254,6 +256,7 @@
 			children = (
 				D6E2BC16E090AFE994BDD007 /* BatteryMenuBarViewModelTests.swift */,
 				F3A4C084F84AADF568D738E9 /* BatteryPersistenceAndAnalyticsTests.swift */,
+				A2B3F98A3B60FA87A1D693AB /* DashboardSnapshotTests.swift */,
 			);
 			path = BatteryGuardianTests;
 			sourceTree = "<group>";
@@ -417,6 +420,7 @@
 			files = (
 				BC837A5032425A0E059AD2C1 /* BatteryMenuBarViewModelTests.swift in Sources */,
 				25D9CCA8B5088A17ACCA46AC /* BatteryPersistenceAndAnalyticsTests.swift in Sources */,
+				39E2E83CD2C745316B39A72A /* DashboardSnapshotTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -566,7 +570,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.batteryguardian.macos;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -591,7 +595,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.batteryguardian.macos;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -611,7 +615,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.batteryguardian.macos.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -632,7 +636,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.4.0;
+				MARKETING_VERSION = 0.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.batteryguardian.macos.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;

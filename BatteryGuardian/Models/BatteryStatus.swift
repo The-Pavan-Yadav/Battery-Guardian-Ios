@@ -218,8 +218,7 @@ struct BatteryStatus: Equatable, Sendable {
         if amperageMilliamps == 0 {
             return "0 mA"
         }
-        let formatter = Self.integerFormatter
-        let magnitude = formatter.string(from: NSNumber(value: abs(amperageMilliamps))) ?? "\(abs(amperageMilliamps))"
+        let magnitude = Self.formatGroupedInteger(abs(amperageMilliamps))
         let sign = amperageMilliamps > 0 ? "+" : "-"
         return "\(sign)\(magnitude) mA"
     }
@@ -290,16 +289,14 @@ struct BatteryStatus: Equatable, Sendable {
         guard let designCapacityMAh else {
             return "Unavailable"
         }
-        let formatted = Self.integerFormatter.string(from: NSNumber(value: designCapacityMAh)) ?? "\(designCapacityMAh)"
-        return "\(formatted) mAh"
+        return "\(Self.formatGroupedInteger(Int64(designCapacityMAh))) mAh"
     }
 
     var formattedFullChargeCapacity: String {
         guard let fullChargeCapacityMAh else {
             return "Unavailable"
         }
-        let formatted = Self.integerFormatter.string(from: NSNumber(value: fullChargeCapacityMAh)) ?? "\(fullChargeCapacityMAh)"
-        return "\(formatted) mAh"
+        return "\(Self.formatGroupedInteger(Int64(fullChargeCapacityMAh))) mAh"
     }
 
     var hasComparableCapacities: Bool {
@@ -326,15 +323,14 @@ struct BatteryStatus: Equatable, Sendable {
         guard let capacityLossMAh else {
             return "Unavailable"
         }
-        let formatted = Self.integerFormatter.string(from: NSNumber(value: capacityLossMAh)) ?? "\(capacityLossMAh)"
-        return "\(formatted) mAh"
+        return "\(Self.formatGroupedInteger(Int64(capacityLossMAh))) mAh"
     }
 
     var formattedCycleCount: String {
         guard let cycleCount else {
             return "Unavailable"
         }
-        return Self.integerFormatter.string(from: NSNumber(value: cycleCount)) ?? "\(cycleCount)"
+        return Self.formatGroupedInteger(Int64(cycleCount))
     }
 
     var formattedCondition: String {
@@ -398,13 +394,18 @@ struct BatteryStatus: Equatable, Sendable {
         }
     }
 
-    private static let integerFormatter: NumberFormatter = {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.maximumFractionDigits = 0
-        formatter.groupingSeparator = ","
-        return formatter
-    }()
+    private static func formatGroupedInteger(_ value: Int64) -> String {
+        let digits = String(abs(value))
+        var result = ""
+        result.reserveCapacity(digits.count + (digits.count / 3) + 1)
+        for (offset, char) in digits.enumerated() {
+            if offset > 0 && (digits.count - offset) % 3 == 0 {
+                result.append(",")
+            }
+            result.append(char)
+        }
+        return value < 0 ? "-\(result)" : result
+    }
 
     private static func formatDuration(minutes: Int) -> String {
         let hours = minutes / 60

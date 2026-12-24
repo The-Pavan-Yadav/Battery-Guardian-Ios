@@ -37,11 +37,13 @@ struct SettingsView: View {
             titleVisibility: .visible
         ) {
             Button("Clear \(viewModel.totalStoredRecords) Record\(viewModel.totalStoredRecords == 1 ? "" : "s")", role: .destructive) {
-                switch viewModel.clearHistory() {
-                case .success:
-                    showFeedback("Local battery history cleared.", isError: false)
-                case .failure(let error):
-                    showFeedback(error.errorDescription ?? "Failed to clear history.", isError: true)
+                Task {
+                    switch await viewModel.clearHistoryAsync() {
+                    case .success:
+                        showFeedback("Local battery history cleared.", isError: false)
+                    case .failure(let error):
+                        showFeedback(error.errorDescription ?? "Failed to clear history.", isError: true)
+                    }
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -380,7 +382,7 @@ struct SettingsView: View {
     }
 
     private func aboutRow(label: String, value: String) -> some View {
-        HStack {
+        HStack(alignment: .top, spacing: 12) {
             Text(label)
                 .font(.system(size: 12.5))
                 .foregroundStyle(DashboardTheme.textSecondary)
@@ -389,6 +391,7 @@ struct SettingsView: View {
                 .font(.system(size: 12.5, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(DashboardTheme.textPrimary)
+                .multilineTextAlignment(.trailing)
         }
         .padding(.vertical, 9)
     }
@@ -416,6 +419,7 @@ struct SettingsView: View {
                     .foregroundStyle(DashboardTheme.textTertiary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Dismiss message")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -430,25 +434,27 @@ struct SettingsView: View {
     }
 
     private func exportCSV() {
-        switch viewModel.exportHistoryCSV() {
-        case .failure(let error):
-            showFeedback(error.errorDescription ?? "Unable to prepare CSV export.", isError: true)
-        case .success(let payload):
-            let panel = NSSavePanel()
-            panel.allowedContentTypes = [.commaSeparatedText]
-            panel.canCreateDirectories = true
-            panel.nameFieldStringValue = "battery-guardian-history.csv"
-            panel.title = "Export Battery History"
+        Task {
+            switch await viewModel.exportHistoryCSVAsync() {
+            case .failure(let error):
+                showFeedback(error.errorDescription ?? "Unable to prepare CSV export.", isError: true)
+            case .success(let payload):
+                let panel = NSSavePanel()
+                panel.allowedContentTypes = [.commaSeparatedText]
+                panel.canCreateDirectories = true
+                panel.nameFieldStringValue = "battery-guardian-history.csv"
+                panel.title = "Export Battery History"
 
-            guard panel.runModal() == .OK, let url = panel.url else {
-                return
-            }
+                guard panel.runModal() == .OK, let url = panel.url else {
+                    return
+                }
 
-            do {
-                try payload.csv.write(to: url, atomically: true, encoding: .utf8)
-                showFeedback("Exported \(payload.count) record\(payload.count == 1 ? "" : "s") to \(url.lastPathComponent).", isError: false)
-            } catch {
-                showFeedback("Unable to save CSV file: \(error.localizedDescription)", isError: true)
+                do {
+                    try payload.csv.write(to: url, atomically: true, encoding: .utf8)
+                    showFeedback("Exported \(payload.count) record\(payload.count == 1 ? "" : "s") to \(url.lastPathComponent).", isError: false)
+                } catch {
+                    showFeedback("Unable to save CSV file: \(error.localizedDescription)", isError: true)
+                }
             }
         }
     }

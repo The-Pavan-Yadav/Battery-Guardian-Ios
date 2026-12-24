@@ -97,6 +97,62 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
         return dir.appendingPathComponent("history.sqlite3")
     }
 
+    // MARK: - Temperature & Multi-Layout Regression Tests
+
+    func testTemperatureParsingMatchesRealIntelAndAppleSiliconLayouts() {
+        // Apple Silicon BatteryData.Temperature (centi-Celsius: 3750 == 37.5 °C)
+        let baseDesc: [String: Any] = [
+            "Type": "InternalBattery",
+            "Is Present": true,
+            "Current Capacity": 80,
+            "Max Capacity": 100,
+            "Power Source State": "AC Power"
+        ]
+
+        let packLayoutStatus = IOKitBatteryService.parseStatus(
+            from: baseDesc,
+            registryProperties: ["Voltage": 12_000, "CycleCount": 561],
+            packBatteryData: [
+                "Temperature": 3_750,
+                "DesignCapacity": 8_694,
+                "NominalChargeCapacity": 7_048,
+                "AppleRawMaxCapacity": 6_804
+            ]
+        )
+        XCTAssertEqual(packLayoutStatus.temperatureCelsius ?? 0, 37.5, accuracy: 0.01)
+        XCTAssertEqual(packLayoutStatus.formattedTemperature, "37.5 °C")
+        XCTAssertEqual(packLayoutStatus.designCapacityMAh, 8_694)
+        // NominalChargeCapacity preferred over AppleRawMaxCapacity
+        XCTAssertEqual(packLayoutStatus.fullChargeCapacityMAh, 7_048)
+        XCTAssertEqual(packLayoutStatus.healthPercentage, 81)
+
+        // Apple Silicon top-level Temperature (centi-Celsius: 3125 == 31.25 °C)
+        let modernTopLevelStatus = IOKitBatteryService.parseStatus(
+            from: baseDesc,
+            registryProperties: ["Temperature": 3_125]
+        )
+        XCTAssertEqual(modernTopLevelStatus.temperatureCelsius ?? 0, 31.25, accuracy: 0.01)
+
+        // Legacy Intel top-level Temperature (centi-Kelvin: 30455 == 31.4 °C)
+        let intelStatus = IOKitBatteryService.parseStatus(
+            from: baseDesc,
+            registryProperties: ["Temperature": 30_455]
+        )
+        XCTAssertEqual(intelStatus.temperatureCelsius ?? 0, 31.4, accuracy: 0.01)
+
+        // VirtualTemperature fallback (centi-Celsius: 2985 == 29.85 °C)
+        let virtualStatus = IOKitBatteryService.parseStatus(
+            from: baseDesc,
+            registryProperties: ["VirtualTemperature": 2_985]
+        )
+        XCTAssertEqual(virtualStatus.temperatureCelsius ?? 0, 29.85, accuracy: 0.01)
+
+        // Out-of-range / invalid values return nil
+        XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: 0, encoding: .centiCelsius))
+        XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: 15_000, encoding: .centiCelsius))
+        XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: 50_000, encoding: .autoDetectTopLevel))
+    }
+
     // MARK: - SQLite Persistence
 
     func testSQLitePersistsRecordsAcrossReopen() throws {
@@ -128,7 +184,6 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
             XCTAssertGreaterThan(store.databaseSizeBytes() ?? 0, 0)
         }
 
-        // Reopen on the same file URL
         let reopened = try SQLiteBatteryHistoryStore(fileURL: url)
         let fetched = try reopened.fetchRecords(from: nil, to: nil).get()
         XCTAssertEqual(fetched.count, 1)
@@ -193,7 +248,7 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
         XCTAssertEqual(try store.insert(changedState).get(), true)
         XCTAssertEqual(try store.insert(duplicatePowerStateChange).get(), false)
         XCTAssertEqual(try store.recordCount().get(), 2)
-        XCTAssertNil(store.databaseSizeBytes()) // in-memory DB has no file size
+        XCTAssertNil(store.databaseSizeBytes())
     }
 
     func testSQLiteDateRangeFilteringRetentionAndClear() throws {
@@ -231,7 +286,70 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
         XCTAssertNil(try store.latestRecord().get())
     }
 
-    // MARK: - Analytics Calculations
+    // MARK: - Analytics & Gap Detection Across All Sampling Intervals
+
+    func testMaxContinuousGapSupportsAllSamplingIntervals() {
+        XCTAssertEqual(BatteryAnalyticsCalculator.maxContinuousGap(for: 60), 180)
+        XCTAssertEqual(BatteryAnalyticsCalculator.maxContinuousGap(for: 300), 750)
+        XCTAssertEqual(BatteryAnalyticsCalculator.maxContinuousGap(for: 900), 2_250)
+        XCTAssertEqual(BatteryAnalyticsCalculator.maxContinuousGap(for: 1_800), 4_500)
+        // Invalid values fall back safely to 300s * 2.5 = 750s
+        XCTAssertEqual(BatteryAnalyticsCalculator.maxContinuousGap(for: 0), 750)
+        XCTAssertEqual(BatteryAnalyticsCalculator.maxContinuousGap(for: -10), 750)
+        XCTAssertEqual(BatteryAnalyticsCalculator.maxContinuousGap(for: .nan), 750)
+    }
+
+    func testThirtyMinuteSamplingStaysContinuousAndSplitsOnRealGap() {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        let records: [HistoricalBatteryRecord] = [
+            HistoricalBatteryRecord(timestamp: t0, eventType: .sample, percentage: 50, chargingState: .charging, powerSource: .acPower, netPowerWatts: 25.0),
+            HistoricalBatteryRecord(timestamp: t0.addingTimeInterval(1_800), eventType: .sample, percentage: 68, chargingState: .charging, powerSource: .acPower, netPowerWatts: 22.0),
+            HistoricalBatteryRecord(timestamp: t0.addingTimeInterval(3_600), eventType: .sample, percentage: 82, chargingState: .charging, powerSource: .acPower, netPowerWatts: 16.0),
+            // 2-hour outage (> 75 min max gap for 30-min sampling)
+            HistoricalBatteryRecord(timestamp: t0.addingTimeInterval(10_800), eventType: .sample, percentage: 79, chargingState: .discharging, powerSource: .battery, netPowerWatts: -10.0)
+        ]
+
+        let summary = BatteryAnalyticsCalculator.summarize(
+            records: records,
+            range: .twentyFourHours,
+            expectedSamplingInterval: HistorySamplingInterval.thirtyMinutes.seconds
+        )
+
+        XCTAssertEqual(summary.gapCount, 1)
+        XCTAssertEqual(Set(summary.percentagePoints.map(\.segmentID)).count, 2)
+        XCTAssertEqual(summary.sessions.count, 1)
+        XCTAssertEqual(summary.totalChargingDuration ?? 0, 3_600, accuracy: 0.1)
+    }
+
+    func testDownsamplePreservesExtremaSegmentsAndRealValues() {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        var points: [ChartPoint<Double>] = []
+        for i in 0..<1_000 {
+            let value: Double
+            if i == 250 { value = 48.0 }      // real peak spike
+            else if i == 600 { value = -29.0 } // real deep draw
+            else { value = -10.0 }
+            let segment = i < 500 ? 0 : 1
+            points.append(
+                ChartPoint(
+                    id: "p-\(i)",
+                    timestamp: t0.addingTimeInterval(Double(i) * 60),
+                    value: value,
+                    segmentID: segment,
+                    chargingState: value >= 0 ? .charging : .discharging
+                )
+            )
+        }
+
+        let inputIDs = Set(points.map(\.id))
+        let downsampled = BatteryAnalyticsCalculator.downsample(points, maxPoints: 120)
+
+        XCTAssertLessThan(downsampled.count, 160)
+        XCTAssertTrue(Set(downsampled.map(\.id)).isSubset(of: inputIDs))
+        XCTAssertEqual(Set(downsampled.map(\.segmentID)), Set([0, 1]))
+        XCTAssertTrue(downsampled.contains { $0.value == 48.0 })
+        XCTAssertTrue(downsampled.contains { $0.value == -29.0 })
+    }
 
     func testAnalyticsEmptyInputProducesNoFabricatedData() {
         let summary = BatteryAnalyticsCalculator.summarize(
@@ -258,79 +376,14 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
         let t0 = Date(timeIntervalSince1970: 1_700_000_000)
 
         let records: [HistoricalBatteryRecord] = [
-            // Charging session 1 (20 min, 50% -> 65%)
-            HistoricalBatteryRecord(
-                timestamp: t0,
-                eventType: .sample,
-                percentage: 50,
-                chargingState: .charging,
-                powerSource: .acPower,
-                netPowerWatts: 20.0,
-                healthPercentage: 92,
-                fullChargeCapacityMAh: 4_600
-            ),
-            HistoricalBatteryRecord(
-                timestamp: t0.addingTimeInterval(600),
-                eventType: .sample,
-                percentage: 58,
-                chargingState: .charging,
-                powerSource: .acPower,
-                netPowerWatts: 28.5,
-                healthPercentage: 92,
-                fullChargeCapacityMAh: 4_600
-            ),
-            HistoricalBatteryRecord(
-                timestamp: t0.addingTimeInterval(1_200),
-                eventType: .sample,
-                percentage: 65,
-                chargingState: .charging,
-                powerSource: .acPower,
-                netPowerWatts: 18.0,
-                healthPercentage: 92,
-                fullChargeCapacityMAh: 4_600
-            ),
-            // Large gap (2 hours > 900s max gap) + wake event
-            HistoricalBatteryRecord(
-                timestamp: t0.addingTimeInterval(8_400),
-                eventType: .wake,
-                percentage: 64,
-                chargingState: .discharging,
-                powerSource: .battery,
-                netPowerWatts: -10.0,
-                healthPercentage: 91,
-                fullChargeCapacityMAh: 4_550
-            ),
-            // Discharging session (30 min, 64% -> 58%, i.e. 12%/hr) with 10-min intervals
-            HistoricalBatteryRecord(
-                timestamp: t0.addingTimeInterval(9_000),
-                eventType: .sample,
-                percentage: 62,
-                chargingState: .discharging,
-                powerSource: .battery,
-                netPowerWatts: -16.0,
-                healthPercentage: 91,
-                fullChargeCapacityMAh: 4_550
-            ),
-            HistoricalBatteryRecord(
-                timestamp: t0.addingTimeInterval(9_600),
-                eventType: .sample,
-                percentage: 60,
-                chargingState: .discharging,
-                powerSource: .battery,
-                netPowerWatts: -12.0,
-                healthPercentage: 91,
-                fullChargeCapacityMAh: 4_550
-            ),
-            HistoricalBatteryRecord(
-                timestamp: t0.addingTimeInterval(10_200),
-                eventType: .sample,
-                percentage: 58,
-                chargingState: .discharging,
-                powerSource: .battery,
-                netPowerWatts: -10.0,
-                healthPercentage: 91,
-                fullChargeCapacityMAh: 4_550
-            )
+            HistoricalBatteryRecord(timestamp: t0, eventType: .sample, percentage: 50, chargingState: .charging, powerSource: .acPower, netPowerWatts: 20.0, healthPercentage: 92, fullChargeCapacityMAh: 4_600),
+            HistoricalBatteryRecord(timestamp: t0.addingTimeInterval(600), eventType: .sample, percentage: 58, chargingState: .charging, powerSource: .acPower, netPowerWatts: 28.5, healthPercentage: 92, fullChargeCapacityMAh: 4_600),
+            HistoricalBatteryRecord(timestamp: t0.addingTimeInterval(1_200), eventType: .sample, percentage: 65, chargingState: .charging, powerSource: .acPower, netPowerWatts: 18.0, healthPercentage: 92, fullChargeCapacityMAh: 4_600),
+            // Large gap (2 hours > 750s max gap for 5-min sampling) + wake event
+            HistoricalBatteryRecord(timestamp: t0.addingTimeInterval(8_400), eventType: .wake, percentage: 64, chargingState: .discharging, powerSource: .battery, netPowerWatts: -10.0, healthPercentage: 91, fullChargeCapacityMAh: 4_550),
+            HistoricalBatteryRecord(timestamp: t0.addingTimeInterval(9_000), eventType: .sample, percentage: 62, chargingState: .discharging, powerSource: .battery, netPowerWatts: -16.0, healthPercentage: 91, fullChargeCapacityMAh: 4_550),
+            HistoricalBatteryRecord(timestamp: t0.addingTimeInterval(9_600), eventType: .sample, percentage: 60, chargingState: .discharging, powerSource: .battery, netPowerWatts: -12.0, healthPercentage: 91, fullChargeCapacityMAh: 4_550),
+            HistoricalBatteryRecord(timestamp: t0.addingTimeInterval(10_200), eventType: .sample, percentage: 58, chargingState: .discharging, powerSource: .battery, netPowerWatts: -10.0, healthPercentage: 91, fullChargeCapacityMAh: 4_550)
         ]
 
         let summary = BatteryAnalyticsCalculator.summarize(
@@ -341,18 +394,13 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
 
         XCTAssertEqual(summary.recordCount, 7)
         XCTAssertEqual(summary.gapCount, 1)
-
-        // Ensure percentage segments are separated across the gap/wake boundary
-        let distinctSegments = Set(summary.percentagePoints.map(\.segmentID))
-        XCTAssertEqual(distinctSegments.count, 2)
-
+        XCTAssertEqual(Set(summary.percentagePoints.map(\.segmentID)).count, 2)
         XCTAssertEqual(summary.sessions.count, 2)
         XCTAssertEqual(summary.totalChargingDuration ?? 0, 1_200, accuracy: 0.1)
         XCTAssertEqual(summary.averageChargingSessionDuration ?? 0, 1_200, accuracy: 0.1)
         XCTAssertEqual(summary.peakChargingWatts ?? 0, 28.5, accuracy: 0.001)
         XCTAssertEqual(summary.peakDischargingWatts ?? 0, -16.0, accuracy: 0.001)
         XCTAssertEqual(summary.averageDischargeWatts ?? 0, -12.0, accuracy: 0.001)
-        // 6% drop over 0.5h = 12%/h
         XCTAssertEqual(summary.averageDischargePercentPerHour ?? 0, 12.0, accuracy: 0.01)
         XCTAssertEqual(summary.healthPoints.count, 7)
         XCTAssertEqual(summary.capacityPoints.count, 7)
@@ -361,30 +409,9 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
     func testAnalyticsDoesNotCreateSessionFromSinglePointOrAcrossSleep() {
         let t0 = Date(timeIntervalSince1970: 1_700_000_000)
         let records: [HistoricalBatteryRecord] = [
-            HistoricalBatteryRecord(
-                timestamp: t0,
-                eventType: .sample,
-                percentage: 80,
-                chargingState: .charging,
-                powerSource: .acPower,
-                netPowerWatts: 20.0
-            ),
-            HistoricalBatteryRecord(
-                timestamp: t0.addingTimeInterval(60),
-                eventType: .sleep,
-                percentage: 81,
-                chargingState: .charging,
-                powerSource: .acPower,
-                netPowerWatts: 18.0
-            ),
-            HistoricalBatteryRecord(
-                timestamp: t0.addingTimeInterval(120),
-                eventType: .wake,
-                percentage: 81,
-                chargingState: .charging,
-                powerSource: .acPower,
-                netPowerWatts: 15.0
-            )
+            HistoricalBatteryRecord(timestamp: t0, eventType: .sample, percentage: 80, chargingState: .charging, powerSource: .acPower, netPowerWatts: 20.0),
+            HistoricalBatteryRecord(timestamp: t0.addingTimeInterval(60), eventType: .sleep, percentage: 81, chargingState: .charging, powerSource: .acPower, netPowerWatts: 18.0),
+            HistoricalBatteryRecord(timestamp: t0.addingTimeInterval(120), eventType: .wake, percentage: 81, chargingState: .charging, powerSource: .acPower, netPowerWatts: 15.0)
         ]
 
         let summary = BatteryAnalyticsCalculator.summarize(
@@ -461,10 +488,10 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
         XCTAssertEqual(TemperatureUnit.fahrenheit.format(celsius: nil), "Unavailable")
     }
 
-    // MARK: - ViewModel Integration (Settings, Login Item, Sleep/Wake, Persistence)
+    // MARK: - ViewModel Async Storage Integration
 
     @MainActor
-    func testViewModelPreferencesRestoreAndHistoryActions() throws {
+    func testViewModelPreferencesRestoreAndAsyncHistoryActions() async throws {
         let t0 = Date()
         let status = BatteryStatus(
             percentage: 70,
@@ -489,7 +516,11 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
             lifecycleObserver: lifecycle
         )
 
-        XCTAssertEqual(vm.totalStoredRecords, 1)
+        vm.flushStorageForTesting()
+        await Task.yield()
+        await Task.yield()
+
+        XCTAssertEqual(try historyStore.recordCount().get(), 1)
         XCTAssertEqual(vm.temperatureText, "30.0 °C")
 
         vm.setTemperatureUnit(.fahrenheit)
@@ -501,33 +532,32 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
         vm.setRefreshInterval(.thirtySeconds)
         XCTAssertEqual(vm.preferences.refreshInterval, .thirtySeconds)
 
-        vm.setHistorySamplingInterval(.fifteenMinutes)
-        XCTAssertEqual(vm.preferences.historySamplingInterval, .fifteenMinutes)
+        vm.setHistorySamplingInterval(.thirtyMinutes)
+        XCTAssertEqual(vm.preferences.historySamplingInterval, .thirtyMinutes)
 
         vm.setRetentionPeriod(.sevenDays)
         XCTAssertEqual(vm.preferences.retentionPeriod, .sevenDays)
 
-        // Launch at login toggle
         vm.setLaunchAtLogin(true)
         XCTAssertTrue(vm.isLaunchAtLoginEnabled)
         XCTAssertNil(vm.loginItemErrorMessage)
 
-        // Restore defaults preserves stored history
         vm.restoreDefaultPreferences()
+        vm.flushStorageForTesting()
+        await Task.yield()
         XCTAssertEqual(vm.preferences, .default)
         XCTAssertEqual(vm.temperatureText, "30.0 °C")
-        XCTAssertEqual(vm.totalStoredRecords, 1)
+        XCTAssertEqual(try historyStore.recordCount().get(), 1)
 
-        // Export CSV returns real stored record
-        let exported = try vm.exportHistoryCSV().get()
+        let exported = try await vm.exportHistoryCSVAsync().get()
         XCTAssertEqual(exported.count, 1)
         XCTAssertTrue(exported.csv.contains("70"))
 
-        // Clear history empties store
-        try vm.clearHistory().get()
-        XCTAssertEqual(vm.totalStoredRecords, 0)
+        try await vm.clearHistoryAsync().get()
+        vm.flushStorageForTesting()
+        await Task.yield()
+        XCTAssertEqual(try historyStore.recordCount().get(), 0)
 
-        // Error handling on login item toggle
         loginService.errorToThrow = NSError(domain: "Test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Denied"])
         vm.setLaunchAtLogin(false)
         XCTAssertNotNil(vm.loginItemErrorMessage)
@@ -535,7 +565,7 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
 
     @MainActor
     func testViewModelRecordsSleepAndWakeEvents() async throws {
-        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        let t0 = Date()
         let batteryService = StubBatteryService(
             result: .success(
                 BatteryStatus(
@@ -558,6 +588,9 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
             lifecycleObserver: lifecycle
         )
 
+        vm.flushStorageForTesting()
+        await Task.yield()
+
         batteryService.result = .success(
             BatteryStatus(
                 percentage: 80,
@@ -570,6 +603,7 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
         lifecycle.simulateSleep()
         await Task.yield()
         await Task.yield()
+        vm.flushStorageForTesting()
 
         batteryService.result = .success(
             BatteryStatus(
@@ -583,6 +617,7 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
         lifecycle.simulateWake()
         await Task.yield()
         await Task.yield()
+        vm.flushStorageForTesting()
 
         let records = try historyStore.fetchRecords(from: nil, to: nil).get()
         XCTAssertEqual(records.map(\.eventType), [.sample, .sleep, .wake])

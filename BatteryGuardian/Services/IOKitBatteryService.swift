@@ -3,6 +3,13 @@ import IOKit
 import IOKit.ps
 
 final class IOKitBatteryService: BatteryMonitoring {
+    enum TemperatureEncoding: Equatable, Sendable {
+        /// Hundredths of °C (e.g. 3750 == 37.5 °C).
+        case centiCelsius
+        /// Legacy Intel centi-Kelvin (>= 20_000, e.g. 30455 == 31.4 °C) vs modern centi-Celsius (< 20_000).
+        case autoDetectTopLevel
+    }
+
     private var runLoopSource: CFRunLoopSource?
     private var onChange: (@Sendable () -> Void)?
 
@@ -16,7 +23,7 @@ final class IOKitBatteryService: BatteryMonitoring {
             return .failure(.powerSourcesUnavailable)
         }
 
-        let registryProperties = Self.readSmartBatteryProperties()
+        let registryProperties = Self.readTargetedBatteryProperties()
         let adapterDetails = Self.readExternalAdapterDetails()
 
         for source in sources {
@@ -72,6 +79,7 @@ final class IOKitBatteryService: BatteryMonitoring {
     static func parseStatus(
         from description: [String: Any],
         registryProperties: [String: Any]? = nil,
+        packBatteryData: [String: Any]? = nil,
         externalAdapterDetails: [String: Any]? = nil,
         now: Date = .now
     ) -> BatteryStatus {
@@ -112,6 +120,9 @@ final class IOKitBatteryService: BatteryMonitoring {
             chargingState = .unknown
         }
 
+        let batteryData = registryProperties?["BatteryData"] as? [String: Any]
+        let effectivePackData = packBatteryData ?? (registryProperties?["PackBatteryData"] as? [String: Any])
+
         let externalConnected = registryProperties?["ExternalConnected"] as? Bool
         let isChargerConnected: Bool?
         if let externalConnected {
@@ -128,8 +139,12 @@ final class IOKitBatteryService: BatteryMonitoring {
         }
 
         let voltageMV = positiveIntValue(from: registryProperties?["Voltage"])
+            ?? positiveIntValue(from: batteryData?["Voltage"])
+            ?? positiveIntValue(from: effectivePackData?["Voltage"])
         let amperageMA = signedInt64Value(from: registryProperties?["InstantAmperage"])
             ?? signedInt64Value(from: registryProperties?["Amperage"])
+            ?? signedInt64Value(from: batteryData?["InstantAmperage"])
+            ?? signedInt64Value(from: batteryData?["Amperage"])
 
         let netPowerWatts: Double?
         if let voltageMV, let amperageMA {
@@ -138,17 +153,40 @@ final class IOKitBatteryService: BatteryMonitoring {
             netPowerWatts = nil
         }
 
-        let batteryData = registryProperties?["BatteryData"] as? [String: Any]
-        let designCapacityMAh = positiveIntValue(from: registryProperties?["DesignCapacity"])
-            ?? positiveIntValue(from: batteryData?["DesignCapacity"])
+        let designCapacityMAh = firstPositiveInt(
+            key: "DesignCapacity",
+            topLevel: registryProperties,
+            batteryData: batteryData,
+            packData: effectivePackData
+        )
 
-        let rawMaxCapacity = positiveIntValue(from: registryProperties?["AppleRawMaxCapacity"])
-            ?? positiveIntValue(from: batteryData?["AppleRawMaxCapacity"])
-            ?? positiveIntValue(from: registryProperties?["NominalChargeCapacity"])
-            ?? positiveIntValue(from: batteryData?["NominalChargeCapacity"])
+        // Prefer NominalChargeCapacity (closest to macOS Maximum Capacity on Apple Silicon),
+        // then AppleRawMaxCapacity, then FullChargeCapacity, then legacy Intel MaxCapacity (> 100).
+        let nominalCapacity = firstPositiveInt(
+            key: "NominalChargeCapacity",
+            topLevel: registryProperties,
+            batteryData: batteryData,
+            packData: effectivePackData
+        )
+        let rawMaxCapacity = firstPositiveInt(
+            key: "AppleRawMaxCapacity",
+            topLevel: registryProperties,
+            batteryData: batteryData,
+            packData: effectivePackData
+        )
+        let fccCapacity = firstPositiveInt(
+            key: "FullChargeCapacity",
+            topLevel: registryProperties,
+            batteryData: batteryData,
+            packData: effectivePackData
+        )
         let fullChargeCapacityMAh: Int?
-        if let rawMaxCapacity {
+        if let nominalCapacity, nominalCapacity > 100 {
+            fullChargeCapacityMAh = nominalCapacity
+        } else if let rawMaxCapacity, rawMaxCapacity > 100 {
             fullChargeCapacityMAh = rawMaxCapacity
+        } else if let fccCapacity, fccCapacity > 100 {
+            fullChargeCapacityMAh = fccCapacity
         } else if let legacyMax = positiveIntValue(from: registryProperties?["MaxCapacity"]), legacyMax > 100 {
             fullChargeCapacityMAh = legacyMax
         } else {
@@ -171,11 +209,21 @@ final class IOKitBatteryService: BatteryMonitoring {
 
         let cycleCount = positiveOrZeroIntValue(from: registryProperties?["CycleCount"])
             ?? positiveOrZeroIntValue(from: batteryData?["CycleCount"])
+            ?? positiveOrZeroIntValue(from: effectivePackData?["CycleCount"])
 
         let batteryCondition = nonEmptyString(from: description[kIOPSBatteryHealthConditionKey])
             ?? nonEmptyString(from: description[kIOPSBatteryHealthKey])
 
-        let temperatureCelsius = parseTemperatureCelsius(from: registryProperties?["Temperature"])
+        // Prefer BatteryData / AppleSmartBatteryPack.BatteryData / VirtualTemperature (centi-Celsius: raw / 100.0).
+        // Fall back to top-level AppleSmartBattery.Temperature using centi-Kelvin for legacy Intel (>= 20_000)
+        // and centi-Celsius for modern Apple Silicon (< 20_000).
+        let temperatureCelsius =
+            parseTemperatureCelsius(from: batteryData?["Temperature"], encoding: .centiCelsius)
+            ?? parseTemperatureCelsius(from: effectivePackData?["Temperature"], encoding: .centiCelsius)
+            ?? parseTemperatureCelsius(from: registryProperties?["VirtualTemperature"], encoding: .centiCelsius)
+            ?? parseTemperatureCelsius(from: batteryData?["VirtualTemperature"], encoding: .centiCelsius)
+            ?? parseTemperatureCelsius(from: effectivePackData?["VirtualTemperature"], encoding: .centiCelsius)
+            ?? parseTemperatureCelsius(from: registryProperties?["Temperature"], encoding: .autoDetectTopLevel)
 
         let registryAdapterDetails = registryProperties?["AdapterDetails"] as? [String: Any]
         let adapterWatts: Int?
@@ -190,6 +238,7 @@ final class IOKitBatteryService: BatteryMonitoring {
         if chargingState == .discharging {
             timeToEmptyMinutes = validMinutes(from: description[kIOPSTimeToEmptyKey])
                 ?? validMinutes(from: registryProperties?["AvgTimeToEmpty"])
+                ?? validMinutes(from: batteryData?["AvgTimeToEmpty"])
                 ?? validMinutes(from: registryProperties?["TimeRemaining"])
         } else {
             timeToEmptyMinutes = nil
@@ -199,6 +248,7 @@ final class IOKitBatteryService: BatteryMonitoring {
         if chargingState == .charging {
             timeToFullMinutes = validMinutes(from: description[kIOPSTimeToFullChargeKey])
                 ?? validMinutes(from: registryProperties?["AvgTimeToFull"])
+                ?? validMinutes(from: batteryData?["AvgTimeToFull"])
                 ?? validMinutes(from: registryProperties?["TimeRemaining"])
         } else {
             timeToFullMinutes = nil
@@ -227,39 +277,114 @@ final class IOKitBatteryService: BatteryMonitoring {
         )
     }
 
-    static func parseTemperatureCelsius(from rawValue: Any?) -> Double? {
-        guard let rawCentiKelvin = positiveIntValue(from: rawValue) else {
+    static func parseTemperatureCelsius(
+        from rawValue: Any?,
+        encoding: TemperatureEncoding = .autoDetectTopLevel
+    ) -> Double? {
+        guard let raw = positiveIntValue(from: rawValue) else {
             return nil
         }
-        let celsius = (Double(rawCentiKelvin) / 100.0) - 273.15
-        guard (-20.0...120.0).contains(celsius) else {
+
+        let celsius: Double
+        switch encoding {
+        case .centiCelsius:
+            celsius = Double(raw) / 100.0
+        case .autoDetectTopLevel:
+            if raw >= 20_000 {
+                // Legacy Intel centi-Kelvin (e.g. 30455 -> 31.4 °C)
+                celsius = (Double(raw) / 100.0) - 273.15
+            } else {
+                // Modern Apple Silicon centi-Celsius (e.g. 3750 -> 37.5 °C)
+                celsius = Double(raw) / 100.0
+            }
+        }
+
+        guard celsius.isFinite, (-10.0...100.0).contains(celsius) else {
             return nil
         }
         return celsius
     }
 
-    private static func readSmartBatteryProperties() -> [String: Any]? {
+    /// Reads only the specific IORegistry keys needed instead of copying the full property table,
+    /// supporting Intel, Apple Silicon, and macOS 27+ AppleSmartBatteryPack layouts.
+    private static func readTargetedBatteryProperties() -> [String: Any]? {
         guard let matching = IOServiceMatching("AppleSmartBattery") else {
             return nil
         }
 
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, matching)
-        guard service != 0 else {
+        let batteryService = IOServiceGetMatchingService(kIOMainPortDefault, matching)
+        guard batteryService != 0 else {
             return nil
         }
-        defer { IOObjectRelease(service) }
+        defer { IOObjectRelease(batteryService) }
 
-        var properties: Unmanaged<CFMutableDictionary>?
-        let result = IORegistryEntryCreateCFProperties(service, &properties, kCFAllocatorDefault, 0)
-        guard result == KERN_SUCCESS,
-              let dict = properties?.takeRetainedValue() as? [String: Any] else {
-            return nil
+        let keys = [
+            "ExternalConnected",
+            "Voltage",
+            "InstantAmperage",
+            "Amperage",
+            "DesignCapacity",
+            "NominalChargeCapacity",
+            "AppleRawMaxCapacity",
+            "FullChargeCapacity",
+            "MaxCapacity",
+            "CycleCount",
+            "Temperature",
+            "VirtualTemperature",
+            "AdapterDetails",
+            "AvgTimeToEmpty",
+            "AvgTimeToFull",
+            "TimeRemaining",
+            "BatteryData"
+        ]
+
+        var result: [String: Any] = [:]
+        result.reserveCapacity(keys.count + 1)
+
+        for key in keys {
+            if let value = IORegistryEntryCreateCFProperty(
+                batteryService,
+                key as CFString,
+                kCFAllocatorDefault,
+                0
+            )?.takeRetainedValue() {
+                result[key] = value
+            }
         }
-        return dict
+
+        // macOS 27+ may store Temperature, VirtualTemperature, and AppleRawMaxCapacity
+        // inside AppleSmartBatteryPack.BatteryData.
+        if let packMatching = IOServiceMatching("AppleSmartBatteryPack") {
+            let packService = IOServiceGetMatchingService(kIOMainPortDefault, packMatching)
+            if packService != 0 {
+                defer { IOObjectRelease(packService) }
+                if let packData = IORegistryEntryCreateCFProperty(
+                    packService,
+                    "BatteryData" as CFString,
+                    kCFAllocatorDefault,
+                    0
+                )?.takeRetainedValue() as? [String: Any] {
+                    result["PackBatteryData"] = packData
+                }
+            }
+        }
+
+        return result.isEmpty ? nil : result
     }
 
     private static func readExternalAdapterDetails() -> [String: Any]? {
         IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any]
+    }
+
+    private static func firstPositiveInt(
+        key: String,
+        topLevel: [String: Any]?,
+        batteryData: [String: Any]?,
+        packData: [String: Any]?
+    ) -> Int? {
+        positiveIntValue(from: topLevel?[key])
+            ?? positiveIntValue(from: batteryData?[key])
+            ?? positiveIntValue(from: packData?[key])
     }
 
     private static func nonEmptyString(from rawValue: Any?) -> String? {

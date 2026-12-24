@@ -1,13 +1,27 @@
 import Foundation
 
 enum BatteryAnalyticsCalculator {
+    static let defaultMaxChartPoints = 360
+
+    /// Returns the maximum allowed gap between consecutive samples for a given sampling interval.
+    /// Compatible with all supported intervals (1m, 5m, 15m, 30m) while tolerating timer coalescing.
+    static func maxContinuousGap(for expectedSamplingInterval: TimeInterval) -> TimeInterval {
+        let safeInterval = (expectedSamplingInterval.isFinite && expectedSamplingInterval > 0)
+            ? expectedSamplingInterval
+            : 300.0
+        return max(safeInterval * 2.5, 180.0)
+    }
+
     /// Computes analytics strictly from real historical records.
     /// Splits line segments and sessions across sleep/wake boundaries and missing-data gaps
     /// so charts and metrics never invent or interpolate across missing intervals.
+    /// Chart point series are segment-preservingly decimated only when exceeding `maxChartPoints`
+    /// while KPI summaries and sessions always use the full undecimated record set.
     static func summarize(
         records: [HistoricalBatteryRecord],
         range: AnalyticsTimeRange,
-        expectedSamplingInterval: TimeInterval
+        expectedSamplingInterval: TimeInterval,
+        maxChartPoints: Int = defaultMaxChartPoints
     ) -> BatteryAnalyticsSummary {
         let sorted = records.sorted {
             if $0.timestamp != $1.timestamp {
@@ -16,7 +30,7 @@ enum BatteryAnalyticsCalculator {
             return ($0.id ?? 0) < ($1.id ?? 0)
         }
 
-        let maxGap = max(expectedSamplingInterval * 3.0, 180.0)
+        let maxGap = maxContinuousGap(for: expectedSamplingInterval)
 
         var percentagePoints: [ChartPoint<Int>] = []
         var powerPoints: [ChartPoint<Double>] = []
@@ -225,10 +239,10 @@ enum BatteryAnalyticsCalculator {
         return BatteryAnalyticsSummary(
             range: range,
             recordCount: sorted.count,
-            percentagePoints: percentagePoints,
-            powerPoints: powerPoints,
-            healthPoints: healthPoints,
-            capacityPoints: capacityPoints,
+            percentagePoints: downsample(percentagePoints, maxPoints: maxChartPoints),
+            powerPoints: downsample(powerPoints, maxPoints: maxChartPoints),
+            healthPoints: downsample(healthPoints, maxPoints: maxChartPoints),
+            capacityPoints: downsample(capacityPoints, maxPoints: maxChartPoints),
             sessions: sessions.reversed(),
             totalChargingDuration: totalChargingDuration,
             averageChargingSessionDuration: averageChargingSessionDuration,
@@ -238,6 +252,78 @@ enum BatteryAnalyticsCalculator {
             peakDischargingWatts: peakDischargingWatts,
             gapCount: gapCount
         )
+    }
+
+    /// Segment-preserving min/max decimation for real chart points.
+    /// Never averages or invents synthetic readings; always preserves segment endpoints
+    /// and local min/max extrema within each bucket.
+    static func downsample<V: Comparable & Equatable & Sendable>(
+        _ points: [ChartPoint<V>],
+        maxPoints: Int
+    ) -> [ChartPoint<V>] {
+        guard maxPoints >= 4, points.count > maxPoints else {
+            return points
+        }
+
+        // Partition by continuous segmentID preserving chronological order.
+        var segments: [[ChartPoint<V>]] = []
+        var current: [ChartPoint<V>] = []
+        for point in points {
+            if let last = current.last, last.segmentID != point.segmentID {
+                segments.append(current)
+                current = [point]
+            } else {
+                current.append(point)
+            }
+        }
+        if !current.isEmpty {
+            segments.append(current)
+        }
+
+        let total = points.count
+        var output: [ChartPoint<V>] = []
+        output.reserveCapacity(maxPoints)
+
+        for segment in segments {
+            let share = max(2, Int((Double(segment.count) / Double(total) * Double(maxPoints)).rounded()))
+            if segment.count <= share {
+                output.append(contentsOf: segment)
+                continue
+            }
+
+            let bucketCount = max(1, share / 2)
+            var keptIndices: [Int] = [0]
+            keptIndices.reserveCapacity(share + 2)
+
+            for bucket in 0..<bucketCount {
+                let start = (bucket * segment.count) / bucketCount
+                let end = min(((bucket + 1) * segment.count) / bucketCount, segment.count)
+                guard start < end else { continue }
+
+                var minIdx = start
+                var maxIdx = start
+                for i in (start + 1)..<end {
+                    if segment[i].value < segment[minIdx].value { minIdx = i }
+                    if segment[i].value > segment[maxIdx].value { maxIdx = i }
+                }
+
+                let ordered = minIdx <= maxIdx ? [minIdx, maxIdx] : [maxIdx, minIdx]
+                for idx in ordered where idx != keptIndices.last {
+                    keptIndices.append(idx)
+                }
+            }
+
+            let lastIdx = segment.count - 1
+            if keptIndices.last != lastIdx {
+                keptIndices.append(lastIdx)
+            }
+
+            for idx in keptIndices {
+                output.append(segment[idx])
+            }
+        }
+
+        return output
     }
 
     static func formatDuration(_ duration: TimeInterval?) -> String {
