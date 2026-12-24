@@ -1,0 +1,60 @@
+name: macOS CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build & Test (macOS)
+    runs-on: macos-15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Print runner environment
+        run: |
+          sw_vers
+          xcodebuild -version
+
+      - name: Build Debug
+        run: |
+          xcodebuild build \
+            -project BatteryGuardian.xcodeproj \
+            -scheme BatteryGuardian \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM=""
+
+      - name: Run Unit Tests
+        run: |
+          xcodebuild test \
+            -project BatteryGuardian.xcodeproj \
+            -scheme BatteryGuardian \
+            -configuration Debug \
+            -destination 'platform=macOS' \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM=""
+
+      - name: Build Release
+        run: |
+          xcodebuild build \
+            -project BatteryGuardian.xcodeproj \
+            -scheme BatteryGuardian \
+            -configuration Release \
+            -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO

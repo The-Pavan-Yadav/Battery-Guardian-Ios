@@ -1,0 +1,549 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		CB4E1A06ED1A87AA4CBD9B6B /* BatteryGuardianApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2A2904895E37988497FCA07 /* BatteryGuardianApp.swift */; };
+		CDBEE40F15C998DC0C968D7E /* BatteryStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4376CC59CE51B9AC3585BBD0 /* BatteryStatus.swift */; };
+		FE3790D85B1FB3AE203125AF /* BatteryMonitoring.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4078A7F7ABB18D150CAF5E15 /* BatteryMonitoring.swift */; };
+		2430F9C0B287EE1FD7103728 /* IOKitBatteryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A568D613870C034EA7B5934 /* IOKitBatteryService.swift */; };
+		D02025A1DC3F84AA7CFBA308 /* BatteryMenuBarViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09D3E7394878C82D7E979EFE /* BatteryMenuBarViewModel.swift */; };
+		324B787654C81F78B4877138 /* MenuBarLabelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76A91F2C8A166DC298E3C6C0 /* MenuBarLabelView.swift */; };
+		178342CB447B33DB8DAC32E2 /* BatteryPopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9734794DA952CB5C14F87249 /* BatteryPopoverView.swift */; };
+		E0EB13561B5458EA10F6457B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C3060C9C879442DA0DADB1A5 /* Assets.xcassets */; };
+		2DCF47BB64049A42AA60767E /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BECCEC40E2E8CD4DD5AE9343 /* IOKit.framework */; };
+		BC837A5032425A0E059AD2C1 /* BatteryMenuBarViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6E2BC16E090AFE994BDD007 /* BatteryMenuBarViewModelTests.swift */; };
+		963362BBD8CE60A14AA61B35 /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = BECCEC40E2E8CD4DD5AE9343 /* IOKit.framework */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AB3D91ACE970EBFA5C277D93 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = BF28DC159F62CEA865C310C5 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 8787367EC21E3CE9FAB62E3C;
+			remoteInfo = BatteryGuardian;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		B2A2904895E37988497FCA07 /* BatteryGuardianApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryGuardianApp.swift; sourceTree = "<group>"; };
+		7B044B39D70C4C83B35857EE /* BatteryGuardian.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = BatteryGuardian.entitlements; sourceTree = "<group>"; };
+		4376CC59CE51B9AC3585BBD0 /* BatteryStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryStatus.swift; sourceTree = "<group>"; };
+		4078A7F7ABB18D150CAF5E15 /* BatteryMonitoring.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryMonitoring.swift; sourceTree = "<group>"; };
+		8A568D613870C034EA7B5934 /* IOKitBatteryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOKitBatteryService.swift; sourceTree = "<group>"; };
+		09D3E7394878C82D7E979EFE /* BatteryMenuBarViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryMenuBarViewModel.swift; sourceTree = "<group>"; };
+		76A91F2C8A166DC298E3C6C0 /* MenuBarLabelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarLabelView.swift; sourceTree = "<group>"; };
+		9734794DA952CB5C14F87249 /* BatteryPopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryPopoverView.swift; sourceTree = "<group>"; };
+		C3060C9C879442DA0DADB1A5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		134FEE09D7404BEDC0C77E24 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D6E2BC16E090AFE994BDD007 /* BatteryMenuBarViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatteryMenuBarViewModelTests.swift; sourceTree = "<group>"; };
+		BECCEC40E2E8CD4DD5AE9343 /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
+		EBD9168610812ABA34D619D3 /* BatteryGuardian.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BatteryGuardian.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		64A26DCDDD49A8F5C724C798 /* BatteryGuardianTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BatteryGuardianTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		9AE90F4C43D927E7BF133ED9 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2DCF47BB64049A42AA60767E /* IOKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0CA5BB8E0F19859BDBE74246 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				963362BBD8CE60A14AA61B35 /* IOKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1CFB549A7EC4F08626B032C0 = {
+			isa = PBXGroup;
+			children = (
+				31756DFE68F8A21BFAD8AD3D /* BatteryGuardian */,
+				8F87D1B1E09766CCE4992334 /* Tests */,
+				1B740655EF66C229251E68D2 /* Frameworks */,
+				80F16E9C0C31BD4D52538530 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		31756DFE68F8A21BFAD8AD3D /* BatteryGuardian */ = {
+			isa = PBXGroup;
+			children = (
+				80989EA85B2D47B1DE4EC07B /* App */,
+				86E3AC7DC3ECB43195CD98F7 /* Models */,
+				823069B1F1B4EE21DF5F7FAE /* Services */,
+				75560C91C08370C39A29E3AB /* ViewModels */,
+				5BD9DDD31C923AB9B62C4CA1 /* Views */,
+				3173690CF07B153D3D612BE9 /* Resources */,
+			);
+			path = BatteryGuardian;
+			sourceTree = "<group>";
+		};
+		80989EA85B2D47B1DE4EC07B /* App */ = {
+			isa = PBXGroup;
+			children = (
+				B2A2904895E37988497FCA07 /* BatteryGuardianApp.swift */,
+				7B044B39D70C4C83B35857EE /* BatteryGuardian.entitlements */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		86E3AC7DC3ECB43195CD98F7 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				4376CC59CE51B9AC3585BBD0 /* BatteryStatus.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		823069B1F1B4EE21DF5F7FAE /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				4078A7F7ABB18D150CAF5E15 /* BatteryMonitoring.swift */,
+				8A568D613870C034EA7B5934 /* IOKitBatteryService.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		75560C91C08370C39A29E3AB /* ViewModels */ = {
+			isa = PBXGroup;
+			children = (
+				09D3E7394878C82D7E979EFE /* BatteryMenuBarViewModel.swift */,
+			);
+			path = ViewModels;
+			sourceTree = "<group>";
+		};
+		5BD9DDD31C923AB9B62C4CA1 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				76A91F2C8A166DC298E3C6C0 /* MenuBarLabelView.swift */,
+				9734794DA952CB5C14F87249 /* BatteryPopoverView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		3173690CF07B153D3D612BE9 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				C3060C9C879442DA0DADB1A5 /* Assets.xcassets */,
+				134FEE09D7404BEDC0C77E24 /* Info.plist */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		8F87D1B1E09766CCE4992334 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				7220723725924DCEC65F414A /* BatteryGuardianTests */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		7220723725924DCEC65F414A /* BatteryGuardianTests */ = {
+			isa = PBXGroup;
+			children = (
+				D6E2BC16E090AFE994BDD007 /* BatteryMenuBarViewModelTests.swift */,
+			);
+			path = BatteryGuardianTests;
+			sourceTree = "<group>";
+		};
+		1B740655EF66C229251E68D2 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				BECCEC40E2E8CD4DD5AE9343 /* IOKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		80F16E9C0C31BD4D52538530 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				EBD9168610812ABA34D619D3 /* BatteryGuardian.app */,
+				64A26DCDDD49A8F5C724C798 /* BatteryGuardianTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		8787367EC21E3CE9FAB62E3C /* BatteryGuardian */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D54814DF0291164D87602EA7 /* Build configuration list for PBXNativeTarget "BatteryGuardian" */;
+			buildPhases = (
+				A66431E401B9A67A46FF8106 /* Sources */,
+				9AE90F4C43D927E7BF133ED9 /* Frameworks */,
+				5713222831F251D1603865DF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = BatteryGuardian;
+			productName = BatteryGuardian;
+			productReference = EBD9168610812ABA34D619D3 /* BatteryGuardian.app */;
+			productType = "com.apple.product-type.application";
+		};
+		AAE04AA59A6DE89ED77EFE7D /* BatteryGuardianTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 894F86436B8D84E6D62CC269 /* Build configuration list for PBXNativeTarget "BatteryGuardianTests" */;
+			buildPhases = (
+				B8B764218F0707CEB9D1073C /* Sources */,
+				0CA5BB8E0F19859BDBE74246 /* Frameworks */,
+				98A28A6FD2D3784375D3192F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2303B87A4452480DB9914064 /* PBXTargetDependency */,
+			);
+			name = BatteryGuardianTests;
+			productName = BatteryGuardianTests;
+			productReference = 64A26DCDDD49A8F5C724C798 /* BatteryGuardianTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		BF28DC159F62CEA865C310C5 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1540;
+				LastUpgradeCheck = 1540;
+				TargetAttributes = {
+					8787367EC21E3CE9FAB62E3C = {
+						CreatedOnToolsVersion = 15.4;
+					};
+					AAE04AA59A6DE89ED77EFE7D = {
+						CreatedOnToolsVersion = 15.4;
+						TestTargetID = 8787367EC21E3CE9FAB62E3C;
+					};
+				};
+			};
+			buildConfigurationList = F02FA7A42B05E0CAF1D69045 /* Build configuration list for PBXProject "BatteryGuardian" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 1CFB549A7EC4F08626B032C0;
+			productRefGroup = 80F16E9C0C31BD4D52538530 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				8787367EC21E3CE9FAB62E3C /* BatteryGuardian */,
+				AAE04AA59A6DE89ED77EFE7D /* BatteryGuardianTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5713222831F251D1603865DF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E0EB13561B5458EA10F6457B /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		98A28A6FD2D3784375D3192F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A66431E401B9A67A46FF8106 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CB4E1A06ED1A87AA4CBD9B6B /* BatteryGuardianApp.swift in Sources */,
+				CDBEE40F15C998DC0C968D7E /* BatteryStatus.swift in Sources */,
+				FE3790D85B1FB3AE203125AF /* BatteryMonitoring.swift in Sources */,
+				2430F9C0B287EE1FD7103728 /* IOKitBatteryService.swift in Sources */,
+				D02025A1DC3F84AA7CFBA308 /* BatteryMenuBarViewModel.swift in Sources */,
+				324B787654C81F78B4877138 /* MenuBarLabelView.swift in Sources */,
+				178342CB447B33DB8DAC32E2 /* BatteryPopoverView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B8B764218F0707CEB9D1073C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BC837A5032425A0E059AD2C1 /* BatteryMenuBarViewModelTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		2303B87A4452480DB9914064 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 8787367EC21E3CE9FAB62E3C /* BatteryGuardian */;
+			targetProxy = AB3D91ACE970EBFA5C277D93 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		34DBD58885020A0F17210780 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		5A786E846030C65CBC6A749D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		8D356EC04781958DEF4F99E7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = BatteryGuardian/App/BatteryGuardian.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = BatteryGuardian/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.batteryguardian.macos;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		463D86EF650C01C6EE237196 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = BatteryGuardian/App/BatteryGuardian.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = BatteryGuardian/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.batteryguardian.macos;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		4E266E0A91CE478830FFD672 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.batteryguardian.macos.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BatteryGuardian.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/BatteryGuardian";
+			};
+			name = Debug;
+		};
+		36D1D8BA606B7EBC363783ED /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.batteryguardian.macos.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BatteryGuardian.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/BatteryGuardian";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F02FA7A42B05E0CAF1D69045 /* Build configuration list for PBXProject "BatteryGuardian" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				34DBD58885020A0F17210780 /* Debug */,
+				5A786E846030C65CBC6A749D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D54814DF0291164D87602EA7 /* Build configuration list for PBXNativeTarget "BatteryGuardian" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8D356EC04781958DEF4F99E7 /* Debug */,
+				463D86EF650C01C6EE237196 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		894F86436B8D84E6D62CC269 /* Build configuration list for PBXNativeTarget "BatteryGuardianTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4E266E0A91CE478830FFD672 /* Debug */,
+				36D1D8BA606B7EBC363783ED /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = BF28DC159F62CEA865C310C5 /* Project object */;
+}
