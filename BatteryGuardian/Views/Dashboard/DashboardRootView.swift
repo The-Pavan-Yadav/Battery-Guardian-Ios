@@ -34,8 +34,11 @@ struct DashboardRootView: View {
                         .fill(DashboardTheme.accent.opacity(0.14))
                         .frame(width: 30, height: 30)
 
-                    Image(systemName: "bolt.batteryblock.fill")
-                        .font(.system(size: 14, weight: .semibold))
+                    Image("MenuBarIcon")
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 18, height: 18)
                         .foregroundStyle(DashboardTheme.accent)
                 }
 

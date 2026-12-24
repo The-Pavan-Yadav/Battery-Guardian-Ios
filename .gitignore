@@ -26,3 +26,8 @@ DerivedData/
 
 # macOS
 ._*
+
+# Release artifacts
+dist/
+*.dmg
+*.dmg.sha256

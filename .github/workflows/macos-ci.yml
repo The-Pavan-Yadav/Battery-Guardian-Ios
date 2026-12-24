@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build & Test (macOS)
+    name: Build, Test & Package (macOS Universal)
     runs-on: macos-15
 
     steps:
@@ -26,6 +26,7 @@ jobs:
       - name: Print runner environment
         run: |
           sw_vers
+          uname -m
           xcodebuild -version
 
       - name: Build Debug
@@ -84,14 +85,56 @@ jobs:
         with:
           name: macos-dashboard-screenshots
           path: ${{ runner.temp }}/screenshots/*.png
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
-      - name: Build Release
+      - name: Build Universal Release (arm64 + x86_64)
         run: |
+          rm -rf "$RUNNER_TEMP/DerivedDataRelease"
           xcodebuild build \
             -project BatteryGuardian.xcodeproj \
             -scheme BatteryGuardian \
             -configuration Release \
-            -destination 'platform=macOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedDataRelease" \
+            -destination 'generic/platform=macOS' \
+            ARCHS="arm64 x86_64" \
+            ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO
+          APP_PATH="$RUNNER_TEMP/DerivedDataRelease/Build/Products/Release/BatteryGuardian.app"
+          test -d "$APP_PATH"
+          BIN_PATH="$APP_PATH/Contents/MacOS/BatteryGuardian"
+          echo "==> lipo -info:"
+          lipo -info "$BIN_PATH"
+          echo "==> file:"
+          file "$BIN_PATH"
+          ARCHS="$(lipo -archs "$BIN_PATH")"
+          echo " $ARCHS " | grep -Fq " arm64 "
+          echo " $ARCHS " | grep -Fq " x86_64 "
+          APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")"
+          echo "APP_PATH=$APP_PATH" >> "$GITHUB_ENV"
+          echo "APP_VERSION=$APP_VERSION" >> "$GITHUB_ENV"
+          echo "Universal Release verified for v${APP_VERSION}: ${ARCHS}"
+
+      - name: Build & Verify Universal DMG Installer
+        run: |
+          rm -rf "$RUNNER_TEMP/dist"
+          ./scripts/build_dmg.sh "$APP_PATH" "$APP_VERSION" "$RUNNER_TEMP/dist"
+          ls -lh "$RUNNER_TEMP/dist"
+          {
+            echo "### Battery Guardian v${APP_VERSION} Beta — Universal Installer Summary"
+            echo ""
+            echo '```text'
+            cat "$RUNNER_TEMP/dist/signing-and-notarization-status.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Universal DMG & Checksums
+        uses: actions/upload-artifact@v4
+        with:
+          name: BatteryGuardian-beta-universal-dmg
+          path: |
+            ${{ runner.temp }}/dist/*.dmg
+            ${{ runner.temp }}/dist/*.sha256
+            ${{ runner.temp }}/dist/signing-and-notarization-status.txt
+          if-no-files-found: error
+          retention-days: 14
