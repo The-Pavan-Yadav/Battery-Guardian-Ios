@@ -103,12 +103,6 @@ struct DashboardRootView: View {
                     .foregroundStyle(isSelected ? DashboardTheme.textPrimary : DashboardTheme.textSecondary)
 
                 Spacer()
-
-                if !section.isImplemented {
-                    Text("Soon")
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(DashboardTheme.textTertiary)
-                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
@@ -135,10 +129,12 @@ struct DashboardRootView: View {
             OverviewView(viewModel: viewModel)
         case .batteryHealth:
             BatteryHealthView(viewModel: viewModel)
+        case .analytics:
+            AnalyticsView(viewModel: viewModel)
         case .charging:
             ChargingView(viewModel: viewModel)
-        case .analytics, .settings:
-            PlaceholderSectionView(section: viewModel.selectedSection)
+        case .settings:
+            SettingsView(viewModel: viewModel)
         }
     }
 }

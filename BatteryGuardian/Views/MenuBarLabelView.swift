@@ -5,9 +5,17 @@ struct MenuBarLabelView: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: viewModel.menuBarSymbolName)
-            Text(viewModel.menuBarPercentageText)
-                .monospacedDigit()
+            switch viewModel.menuBarDisplayMode {
+            case .iconAndPercentage:
+                Image(systemName: viewModel.menuBarSymbolName)
+                Text(viewModel.menuBarPercentageText)
+                    .monospacedDigit()
+            case .iconOnly:
+                Image(systemName: viewModel.menuBarSymbolName)
+            case .percentageOnly:
+                Text(viewModel.menuBarPercentageText)
+                    .monospacedDigit()
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(viewModel.accessibilitySummary)

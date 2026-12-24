@@ -32,7 +32,40 @@ private final class MockBatteryService: BatteryMonitoring {
     }
 }
 
+private final class IsolatedPreferencesStore: PreferencesStoring {
+    var value: AppPreferences = .default
+    func load() -> AppPreferences { value }
+    func save(_ preferences: AppPreferences) { value = preferences }
+}
+
+private final class NoOpLoginItemService: LoginItemManaging {
+    var status: LoginItemStatus = .disabled
+    func setEnabled(_ enabled: Bool) throws {
+        status = enabled ? .enabled : .disabled
+    }
+}
+
+private final class NoOpLifecycleObserver: SystemPowerLifecycleObserving {
+    func startObserving(onWillSleep: @escaping @Sendable () -> Void, onDidWake: @escaping @Sendable () -> Void) {}
+    func stopObserving() {}
+}
+
 final class BatteryMenuBarViewModelTests: XCTestCase {
+    @MainActor
+    private func makeViewModel(
+        service: BatteryMonitoring,
+        samplingInterval: TimeInterval? = nil
+    ) -> BatteryMenuBarViewModel {
+        BatteryMenuBarViewModel(
+            service: service,
+            historyStore: nil,
+            preferencesStore: IsolatedPreferencesStore(),
+            loginItemService: NoOpLoginItemService(),
+            lifecycleObserver: NoOpLifecycleObserver(),
+            samplingInterval: samplingInterval
+        )
+    }
+
     func testParseChargingBatteryDescription() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let description: [String: Any] = [
@@ -111,7 +144,6 @@ final class BatteryMenuBarViewModelTests: XCTestCase {
             kIOPSTimeToEmptyKey: 315
         ]
 
-        // -1000 mA encoded as unsigned 64-bit integer (common on Apple Silicon IORegistry)
         let wrappedNegative = UInt64(bitPattern: Int64(-1_000))
         let registry: [String: Any] = [
             "ExternalConnected": false,
@@ -119,7 +151,6 @@ final class BatteryMenuBarViewModelTests: XCTestCase {
             "Amperage": NSNumber(value: wrappedNegative)
         ]
 
-        // Stale adapter details must be ignored when not connected
         let staleAdapter: [String: Any] = [kIOPSPowerAdapterWattsKey: 96]
 
         let status = IOKitBatteryService.parseStatus(
@@ -294,8 +325,8 @@ final class BatteryMenuBarViewModelTests: XCTestCase {
         XCTAssertEqual(IOKitBatteryService.parseTemperatureCelsius(from: 30_015) ?? 0, 27.0, accuracy: 0.01)
         XCTAssertEqual(IOKitBatteryService.parseTemperatureCelsius(from: 31_315) ?? 0, 40.0, accuracy: 0.01)
         XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: 0))
-        XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: 100))     // -272.15 °C invalid
-        XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: 60_000))  // 326.85 °C invalid
+        XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: 100))
+        XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: 60_000))
         XCTAssertNil(IOKitBatteryService.parseTemperatureCelsius(from: nil))
     }
 
@@ -426,7 +457,7 @@ final class BatteryMenuBarViewModelTests: XCTestCase {
         )
         let service = MockBatteryService(initialResult: .success(initial))
 
-        let viewModel = BatteryMenuBarViewModel(service: service)
+        let viewModel = makeViewModel(service: service)
 
         XCTAssertEqual(viewModel.status, initial)
         XCTAssertNil(viewModel.errorMessage)
@@ -465,7 +496,7 @@ final class BatteryMenuBarViewModelTests: XCTestCase {
             lastUpdated: .now
         )
         let service = MockBatteryService(initialResult: .success(initial))
-        let viewModel = BatteryMenuBarViewModel(service: service)
+        let viewModel = makeViewModel(service: service)
 
         service.nextResult = .failure(.batteryInfoUnavailable)
         viewModel.refresh()
@@ -504,7 +535,7 @@ final class BatteryMenuBarViewModelTests: XCTestCase {
                 )
             )
         )
-        let viewModel = BatteryMenuBarViewModel(service: service)
+        let viewModel = makeViewModel(service: service)
 
         service.nextResult = .success(
             BatteryStatus(
@@ -553,7 +584,7 @@ final class BatteryMenuBarViewModelTests: XCTestCase {
             lastUpdated: .now
         )
         let service = MockBatteryService(initialResult: .success(initial))
-        let viewModel = BatteryMenuBarViewModel(service: service)
+        let viewModel = makeViewModel(service: service)
 
         service.nextResult = .success(updated)
         service.emitChange()
@@ -581,7 +612,7 @@ final class BatteryMenuBarViewModelTests: XCTestCase {
                 )
             )
         )
-        let viewModel = BatteryMenuBarViewModel(service: service)
+        let viewModel = makeViewModel(service: service)
 
         for i in 1...(BatteryMenuBarViewModel.maxLiveSamples + 25) {
             service.nextResult = .success(
@@ -602,7 +633,7 @@ final class BatteryMenuBarViewModelTests: XCTestCase {
     @MainActor
     func testViewModelDashboardVisibilityAndStopMonitoring() {
         let service = MockBatteryService(initialResult: .failure(.batteryInfoUnavailable))
-        let viewModel = BatteryMenuBarViewModel(service: service, samplingInterval: 60)
+        let viewModel = makeViewModel(service: service, samplingInterval: 60)
 
         viewModel.setDashboardVisible(true)
         XCTAssertTrue(viewModel.isDashboardVisible)
@@ -615,16 +646,11 @@ final class BatteryMenuBarViewModelTests: XCTestCase {
         XCTAssertEqual(service.stopMonitoringCallCount, 1)
     }
 
-    func testDashboardSectionsAndImplementationFlags() {
+    func testDashboardSectionsMatchSpecification() {
         XCTAssertEqual(
             DashboardSection.allCases.map(\.title),
             ["Overview", "Battery Health", "Analytics", "Charging", "Settings"]
         )
-        XCTAssertTrue(DashboardSection.overview.isImplemented)
-        XCTAssertTrue(DashboardSection.batteryHealth.isImplemented)
-        XCTAssertTrue(DashboardSection.charging.isImplemented)
-        XCTAssertFalse(DashboardSection.analytics.isImplemented)
-        XCTAssertFalse(DashboardSection.settings.isImplemented)
     }
 
     func testBatterySymbolRanges() {

@@ -6,27 +6,79 @@ import Observation
 final class BatteryMenuBarViewModel {
     nonisolated static let maxLiveSamples = 180
     nonisolated static let liveSamplingInterval: TimeInterval = 10
+    nonisolated static let retentionCheckInterval: TimeInterval = 3_600
 
     var selectedSection: DashboardSection = .overview
 
+    var analyticsRange: AnalyticsTimeRange = .twentyFourHours {
+        didSet {
+            if analyticsRange != oldValue {
+                reloadAnalytics()
+            }
+        }
+    }
+
+    private(set) var preferences: AppPreferences
+    private(set) var loginItemStatus: LoginItemStatus = .disabled
+    private(set) var loginItemErrorMessage: String?
+
     private(set) var status: BatteryStatus?
     private(set) var errorMessage: String?
+    private(set) var storageErrorMessage: String?
     private(set) var liveSamples: [BatterySample] = []
+    private(set) var analyticsSummary: BatteryAnalyticsSummary
+    private(set) var totalStoredRecords: Int = 0
+    private(set) var databaseSizeBytes: Int64?
     private(set) var isDashboardVisible = false
 
     private let service: BatteryMonitoring
-    private let samplingInterval: TimeInterval
+    private let historyStore: BatteryHistoryStoring?
+    private let preferencesStore: PreferencesStoring
+    private let loginItemService: LoginItemManaging
+    private let lifecycleObserver: SystemPowerLifecycleObserving
+    private let customSamplingInterval: TimeInterval?
+
     private var isMonitoring = false
+    private var isSystemAsleep = false
     private var samplingTimer: Timer?
+    private var historyTimer: Timer?
+    private var lastHistoricalSaveDate: Date?
+    private var lastRetentionCheckDate: Date?
 
     init(
         service: BatteryMonitoring = IOKitBatteryService(),
-        samplingInterval: TimeInterval = BatteryMenuBarViewModel.liveSamplingInterval
+        historyStore: BatteryHistoryStoring? = try? SQLiteBatteryHistoryStore(),
+        preferencesStore: PreferencesStoring = UserDefaultsPreferencesStore(),
+        loginItemService: LoginItemManaging = SMAppServiceLoginItemService(),
+        lifecycleObserver: SystemPowerLifecycleObserving = WorkspacePowerLifecycleObserver(),
+        samplingInterval: TimeInterval? = nil
     ) {
         self.service = service
-        self.samplingInterval = samplingInterval
-        refresh()
+        self.historyStore = historyStore
+        self.preferencesStore = preferencesStore
+        self.loginItemService = loginItemService
+        self.lifecycleObserver = lifecycleObserver
+        self.customSamplingInterval = samplingInterval
+
+        let loadedPreferences = preferencesStore.load()
+        self.preferences = loadedPreferences
+        self.loginItemStatus = loginItemService.status
+        self.analyticsSummary = BatteryAnalyticsCalculator.summarize(
+            records: [],
+            range: .twentyFourHours,
+            expectedSamplingInterval: loadedPreferences.historySamplingInterval.seconds
+        )
+
+        pruneExpiredHistoryIfNeeded(force: true)
+        refresh(recordEvent: .sample)
+        reloadAnalytics()
         startMonitoring()
+    }
+
+    // MARK: - Menu Bar Display
+
+    var menuBarDisplayMode: MenuBarDisplayMode {
+        preferences.menuBarDisplayMode
     }
 
     var menuBarPercentageText: String {
@@ -171,7 +223,7 @@ final class BatteryMenuBarViewModel {
     }
 
     var temperatureText: String {
-        status?.formattedTemperature ?? "Unavailable"
+        preferences.temperatureUnit.format(celsius: status?.temperatureCelsius)
     }
 
     var temperatureSubtitle: String {
@@ -254,12 +306,48 @@ final class BatteryMenuBarViewModel {
         liveSamples.contains { $0.netPowerWatts != nil }
     }
 
+    // MARK: - App Metadata
+
+    var appVersionText: String {
+        let value = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+        guard let value, !value.isEmpty else { return "Unavailable" }
+        return value
+    }
+
+    var appBuildText: String {
+        let value = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
+        guard let value, !value.isEmpty else { return "Unavailable" }
+        return value
+    }
+
+    var formattedDatabaseSize: String {
+        guard let databaseSizeBytes else { return "Unavailable" }
+        return ByteCountFormatter.string(fromByteCount: databaseSizeBytes, countStyle: .file)
+    }
+
+    var isLaunchAtLoginEnabled: Bool {
+        loginItemStatus == .enabled
+    }
+
+    var activeRefreshInterval: TimeInterval {
+        customSamplingInterval ?? preferences.refreshInterval.seconds
+    }
+
+    // MARK: - Actions & Lifecycle
+
     func refresh() {
+        refresh(recordEvent: nil)
+    }
+
+    func refresh(recordEvent explicitEvent: BatteryRecordEventType?) {
+        let previousStatus = status
+
         switch service.readBatteryStatus() {
         case .success(let latestStatus):
             status = latestStatus
             errorMessage = nil
-            recordSample(from: latestStatus)
+            recordLiveSample(from: latestStatus)
+            persistIfNeeded(latestStatus: latestStatus, previousStatus: previousStatus, explicitEvent: explicitEvent)
         case .failure(let error):
             status = nil
             errorMessage = error.errorDescription
@@ -269,17 +357,35 @@ final class BatteryMenuBarViewModel {
     func startMonitoring() {
         guard !isMonitoring else { return }
         isMonitoring = true
+
         service.startMonitoring { [weak self] in
             Task { @MainActor [weak self] in
-                self?.refresh()
+                self?.refresh(recordEvent: .powerStateChange)
             }
         }
+
+        lifecycleObserver.startObserving(
+            onWillSleep: { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.handleWillSleep()
+                }
+            },
+            onDidWake: { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.handleDidWake()
+                }
+            }
+        )
+
+        startHistoryTimer()
     }
 
     func stopMonitoring() {
         guard isMonitoring else { return }
         isMonitoring = false
         stopSamplingTimer()
+        stopHistoryTimer()
+        lifecycleObserver.stopObserving()
         service.stopMonitoring()
     }
 
@@ -288,21 +394,166 @@ final class BatteryMenuBarViewModel {
         isDashboardVisible = visible
 
         if visible {
-            refresh()
-            startSamplingTimer()
+            refresh(recordEvent: nil)
+            reloadAnalytics()
+            if !isSystemAsleep {
+                startSamplingTimer()
+            }
         } else {
             stopSamplingTimer()
         }
     }
 
+    func reloadAnalytics() {
+        guard let historyStore else {
+            analyticsSummary = BatteryAnalyticsCalculator.summarize(
+                records: [],
+                range: analyticsRange,
+                expectedSamplingInterval: preferences.historySamplingInterval.seconds
+            )
+            totalStoredRecords = 0
+            databaseSizeBytes = nil
+            return
+        }
+
+        let startDate = analyticsRange.startDate()
+        switch historyStore.fetchRecords(from: startDate, to: nil) {
+        case .success(let records):
+            analyticsSummary = BatteryAnalyticsCalculator.summarize(
+                records: records,
+                range: analyticsRange,
+                expectedSamplingInterval: preferences.historySamplingInterval.seconds
+            )
+            storageErrorMessage = nil
+        case .failure(let error):
+            storageErrorMessage = error.errorDescription
+        }
+
+        updateStorageMetrics()
+    }
+
+    // MARK: - Preferences Management
+
+    func setMenuBarDisplayMode(_ mode: MenuBarDisplayMode) {
+        preferences.menuBarDisplayMode = mode
+        preferencesStore.save(preferences)
+    }
+
+    func setTemperatureUnit(_ unit: TemperatureUnit) {
+        preferences.temperatureUnit = unit
+        preferencesStore.save(preferences)
+    }
+
+    func setRefreshInterval(_ interval: RefreshInterval) {
+        preferences.refreshInterval = interval
+        preferencesStore.save(preferences)
+        if isDashboardVisible && !isSystemAsleep {
+            startSamplingTimer()
+        }
+    }
+
+    func setHistorySamplingInterval(_ interval: HistorySamplingInterval) {
+        preferences.historySamplingInterval = interval
+        preferencesStore.save(preferences)
+        if isMonitoring && !isSystemAsleep {
+            startHistoryTimer()
+        }
+        reloadAnalytics()
+    }
+
+    func setRetentionPeriod(_ period: RetentionPeriod) {
+        preferences.retentionPeriod = period
+        preferencesStore.save(preferences)
+        pruneExpiredHistoryIfNeeded(force: true)
+        reloadAnalytics()
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        loginItemErrorMessage = nil
+        do {
+            try loginItemService.setEnabled(enabled)
+            loginItemStatus = loginItemService.status
+        } catch {
+            loginItemStatus = loginItemService.status
+            loginItemErrorMessage = "Unable to update Launch at Login: \(error.localizedDescription)"
+        }
+    }
+
+    func refreshLoginItemStatus() {
+        loginItemStatus = loginItemService.status
+    }
+
+    func restoreDefaultPreferences() {
+        preferences = .default
+        preferencesStore.save(preferences)
+        if isDashboardVisible && !isSystemAsleep {
+            startSamplingTimer()
+        }
+        if isMonitoring && !isSystemAsleep {
+            startHistoryTimer()
+        }
+        pruneExpiredHistoryIfNeeded(force: true)
+        reloadAnalytics()
+    }
+
+    func clearHistory() -> Result<Void, BatteryStorageError> {
+        guard let historyStore else {
+            return .success(())
+        }
+        switch historyStore.clearAllRecords() {
+        case .success:
+            lastHistoricalSaveDate = nil
+            storageErrorMessage = nil
+            reloadAnalytics()
+            return .success(())
+        case .failure(let error):
+            storageErrorMessage = error.errorDescription
+            return .failure(error)
+        }
+    }
+
+    func exportHistoryCSV() -> Result<(csv: String, count: Int), BatteryStorageError> {
+        guard let historyStore else {
+            return .success((csv: BatteryCSVExporter.export(records: [], temperatureUnit: preferences.temperatureUnit), count: 0))
+        }
+        switch historyStore.fetchRecords(from: nil, to: nil) {
+        case .success(let records):
+            let csv = BatteryCSVExporter.export(records: records, temperatureUnit: preferences.temperatureUnit)
+            return .success((csv: csv, count: records.count))
+        case .failure(let error):
+            storageErrorMessage = error.errorDescription
+            return .failure(error)
+        }
+    }
+
+    // MARK: - Private Helpers
+
+    private func handleWillSleep() {
+        isSystemAsleep = true
+        stopSamplingTimer()
+        stopHistoryTimer()
+        refresh(recordEvent: .sleep)
+    }
+
+    private func handleDidWake() {
+        isSystemAsleep = false
+        refresh(recordEvent: .wake)
+        startHistoryTimer()
+        if isDashboardVisible {
+            startSamplingTimer()
+            reloadAnalytics()
+        }
+    }
+
     private func startSamplingTimer() {
         stopSamplingTimer()
-        let timer = Timer(timeInterval: samplingInterval, repeats: true) { [weak self] _ in
+        let interval = activeRefreshInterval
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.refresh()
+                self?.refresh(recordEvent: nil)
             }
         }
-        timer.tolerance = min(samplingInterval * 0.2, 2.0)
+        timer.tolerance = min(interval * 0.2, 2.0)
         RunLoop.main.add(timer, forMode: .default)
         samplingTimer = timer
     }
@@ -312,7 +563,101 @@ final class BatteryMenuBarViewModel {
         samplingTimer = nil
     }
 
-    private func recordSample(from status: BatteryStatus) {
+    private func startHistoryTimer() {
+        stopHistoryTimer()
+        let interval = preferences.historySamplingInterval.seconds
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.refresh(recordEvent: .sample)
+            }
+        }
+        timer.tolerance = min(interval * 0.1, 30.0)
+        RunLoop.main.add(timer, forMode: .default)
+        historyTimer = timer
+    }
+
+    private func stopHistoryTimer() {
+        historyTimer?.invalidate()
+        historyTimer = nil
+    }
+
+    private func persistIfNeeded(
+        latestStatus: BatteryStatus,
+        previousStatus: BatteryStatus?,
+        explicitEvent: BatteryRecordEventType?
+    ) {
+        guard let historyStore else { return }
+
+        let stateChanged: Bool
+        if let previousStatus {
+            stateChanged = latestStatus.chargingState != previousStatus.chargingState
+                || latestStatus.powerSource != previousStatus.powerSource
+                || latestStatus.isChargerConnected != previousStatus.isChargerConnected
+        } else {
+            stateChanged = false
+        }
+
+        let eventToStore: BatteryRecordEventType?
+        if explicitEvent == .sleep || explicitEvent == .wake {
+            eventToStore = explicitEvent
+        } else if explicitEvent == .powerStateChange && stateChanged {
+            eventToStore = .powerStateChange
+        } else if explicitEvent == .sample {
+            eventToStore = .sample
+        } else if stateChanged {
+            eventToStore = .powerStateChange
+        } else if let lastSave = lastHistoricalSaveDate {
+            let elapsed = latestStatus.lastUpdated.timeIntervalSince(lastSave)
+            eventToStore = elapsed >= preferences.historySamplingInterval.seconds ? .sample : nil
+        } else {
+            eventToStore = .sample
+        }
+
+        guard let eventToStore else { return }
+
+        let record = HistoricalBatteryRecord(status: latestStatus, eventType: eventToStore)
+        switch historyStore.insert(record) {
+        case .success(let inserted):
+            if inserted {
+                lastHistoricalSaveDate = latestStatus.lastUpdated
+                pruneExpiredHistoryIfNeeded(force: false)
+                if isDashboardVisible && (selectedSection == .analytics || selectedSection == .settings) {
+                    reloadAnalytics()
+                } else {
+                    updateStorageMetrics()
+                }
+            }
+        case .failure(let error):
+            storageErrorMessage = error.errorDescription
+        }
+    }
+
+    private func pruneExpiredHistoryIfNeeded(force: Bool) {
+        guard let historyStore else { return }
+        let now = Date()
+        if !force, let lastCheck = lastRetentionCheckDate, now.timeIntervalSince(lastCheck) < Self.retentionCheckInterval {
+            return
+        }
+        lastRetentionCheckDate = now
+        let cutoff = preferences.retentionPeriod.cutoffDate(relativeTo: now)
+        if case .failure(let error) = historyStore.pruneRecords(olderThan: cutoff) {
+            storageErrorMessage = error.errorDescription
+        }
+    }
+
+    private func updateStorageMetrics() {
+        guard let historyStore else {
+            totalStoredRecords = 0
+            databaseSizeBytes = nil
+            return
+        }
+        if case .success(let count) = historyStore.recordCount() {
+            totalStoredRecords = count
+        }
+        databaseSizeBytes = historyStore.databaseSizeBytes()
+    }
+
+    private func recordLiveSample(from status: BatteryStatus) {
         let shouldAppend: Bool
         if let last = liveSamples.last {
             let elapsed = status.lastUpdated.timeIntervalSince(last.timestamp)
@@ -327,7 +672,7 @@ final class BatteryMenuBarViewModel {
             default:
                 powerChanged = true
             }
-            shouldAppend = percentageChanged || stateChanged || powerChanged || elapsed >= samplingInterval
+            shouldAppend = percentageChanged || stateChanged || powerChanged || elapsed >= activeRefreshInterval
         } else {
             shouldAppend = true
         }
