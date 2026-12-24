@@ -17,6 +17,7 @@ final class IOKitBatteryService: BatteryMonitoring {
         }
 
         let registryProperties = Self.readSmartBatteryProperties()
+        let adapterDetails = Self.readExternalAdapterDetails()
 
         for source in sources {
             guard let description = IOPSGetPowerSourceDescription(snapshot, source)?.takeUnretainedValue() as? [String: Any],
@@ -29,7 +30,13 @@ final class IOKitBatteryService: BatteryMonitoring {
                 return .failure(.batteryInfoUnavailable)
             }
 
-            return .success(Self.parseStatus(from: description, registryProperties: registryProperties))
+            return .success(
+                Self.parseStatus(
+                    from: description,
+                    registryProperties: registryProperties,
+                    externalAdapterDetails: adapterDetails
+                )
+            )
         }
 
         return .failure(.batteryInfoUnavailable)
@@ -65,6 +72,7 @@ final class IOKitBatteryService: BatteryMonitoring {
     static func parseStatus(
         from description: [String: Any],
         registryProperties: [String: Any]? = nil,
+        externalAdapterDetails: [String: Any]? = nil,
         now: Date = .now
     ) -> BatteryStatus {
         let isPresent = description[kIOPSIsPresentKey] as? Bool ?? true
@@ -148,24 +156,41 @@ final class IOKitBatteryService: BatteryMonitoring {
         }
 
         let healthPercentage: Int?
-        if let fullChargeCapacityMAh, let designCapacityMAh, designCapacityMAh > 0 {
+        let degradationPercentage: Double?
+        if let fullChargeCapacityMAh,
+           let designCapacityMAh,
+           BatteryStatus.areComparableCapacities(designMAh: designCapacityMAh, fullChargeMAh: fullChargeCapacityMAh) {
             let ratio = (Double(fullChargeCapacityMAh) / Double(designCapacityMAh)) * 100.0
-            healthPercentage = min(max(Int(ratio.rounded()), 0), 100)
+            let clampedRatio = min(max(ratio, 0.0), 100.0)
+            healthPercentage = Int(clampedRatio.rounded())
+            degradationPercentage = max(0.0, 100.0 - clampedRatio)
         } else {
             healthPercentage = nil
+            degradationPercentage = nil
         }
 
         let cycleCount = positiveOrZeroIntValue(from: registryProperties?["CycleCount"])
             ?? positiveOrZeroIntValue(from: batteryData?["CycleCount"])
 
-        let adapterDetails = registryProperties?["AdapterDetails"] as? [String: Any]
-        let adapterWatts = positiveIntValue(from: adapterDetails?["Watts"])
+        let batteryCondition = nonEmptyString(from: description[kIOPSBatteryHealthConditionKey])
+            ?? nonEmptyString(from: description[kIOPSBatteryHealthKey])
+
+        let temperatureCelsius = parseTemperatureCelsius(from: registryProperties?["Temperature"])
+
+        let registryAdapterDetails = registryProperties?["AdapterDetails"] as? [String: Any]
+        let adapterWatts: Int?
+        if isChargerConnected == true {
+            adapterWatts = positiveIntValue(from: registryAdapterDetails?["Watts"])
+                ?? positiveIntValue(from: externalAdapterDetails?[kIOPSPowerAdapterWattsKey])
+        } else {
+            adapterWatts = nil
+        }
 
         let timeToEmptyMinutes: Int?
         if chargingState == .discharging {
             timeToEmptyMinutes = validMinutes(from: description[kIOPSTimeToEmptyKey])
-                ?? validRegistryMinutes(from: registryProperties?["AvgTimeToEmpty"])
-                ?? validRegistryMinutes(from: registryProperties?["TimeRemaining"])
+                ?? validMinutes(from: registryProperties?["AvgTimeToEmpty"])
+                ?? validMinutes(from: registryProperties?["TimeRemaining"])
         } else {
             timeToEmptyMinutes = nil
         }
@@ -173,8 +198,8 @@ final class IOKitBatteryService: BatteryMonitoring {
         let timeToFullMinutes: Int?
         if chargingState == .charging {
             timeToFullMinutes = validMinutes(from: description[kIOPSTimeToFullChargeKey])
-                ?? validRegistryMinutes(from: registryProperties?["AvgTimeToFull"])
-                ?? validRegistryMinutes(from: registryProperties?["TimeRemaining"])
+                ?? validMinutes(from: registryProperties?["AvgTimeToFull"])
+                ?? validMinutes(from: registryProperties?["TimeRemaining"])
         } else {
             timeToFullMinutes = nil
         }
@@ -189,14 +214,28 @@ final class IOKitBatteryService: BatteryMonitoring {
             timeToEmptyMinutes: timeToEmptyMinutes,
             timeToFullMinutes: timeToFullMinutes,
             healthPercentage: healthPercentage,
+            degradationPercentage: degradationPercentage,
             adapterWatts: adapterWatts,
             voltageMillivolts: voltageMV,
             amperageMilliamps: amperageMA,
             designCapacityMAh: designCapacityMAh,
             fullChargeCapacityMAh: fullChargeCapacityMAh,
             cycleCount: cycleCount,
+            batteryCondition: batteryCondition,
+            temperatureCelsius: temperatureCelsius,
             lastUpdated: now
         )
+    }
+
+    static func parseTemperatureCelsius(from rawValue: Any?) -> Double? {
+        guard let rawCentiKelvin = positiveIntValue(from: rawValue) else {
+            return nil
+        }
+        let celsius = (Double(rawCentiKelvin) / 100.0) - 273.15
+        guard (-20.0...120.0).contains(celsius) else {
+            return nil
+        }
+        return celsius
     }
 
     private static func readSmartBatteryProperties() -> [String: Any]? {
@@ -219,14 +258,19 @@ final class IOKitBatteryService: BatteryMonitoring {
         return dict
     }
 
-    private static func validMinutes(from rawValue: Any?) -> Int? {
-        guard let value = positiveIntValue(from: rawValue), value < 65_535 else {
-            return nil
-        }
-        return value
+    private static func readExternalAdapterDetails() -> [String: Any]? {
+        IOPSCopyExternalPowerAdapterDetails()?.takeRetainedValue() as? [String: Any]
     }
 
-    private static func validRegistryMinutes(from rawValue: Any?) -> Int? {
+    private static func nonEmptyString(from rawValue: Any?) -> String? {
+        guard let string = rawValue as? String else {
+            return nil
+        }
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func validMinutes(from rawValue: Any?) -> Int? {
         guard let value = positiveIntValue(from: rawValue), value < 65_535 else {
             return nil
         }

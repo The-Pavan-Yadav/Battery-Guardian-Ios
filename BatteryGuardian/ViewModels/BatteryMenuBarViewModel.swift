@@ -106,6 +106,136 @@ final class BatteryMenuBarViewModel {
         return "Not reported by macOS"
     }
 
+    var degradationPercentageText: String {
+        status?.formattedDegradationPercentage ?? "Unavailable"
+    }
+
+    var degradationSubtitle: String {
+        guard let status else { return "Battery unavailable" }
+        if status.degradationPercentage != nil {
+            return "Capacity lost since new"
+        }
+        return "Comparable capacities unavailable"
+    }
+
+    var designCapacityText: String {
+        status?.formattedDesignCapacity ?? "Unavailable"
+    }
+
+    var designCapacitySubtitle: String {
+        guard let status else { return "Battery unavailable" }
+        if status.designCapacityMAh != nil {
+            return "Original factory rating"
+        }
+        return "Not reported by macOS"
+    }
+
+    var fullChargeCapacityText: String {
+        status?.formattedFullChargeCapacity ?? "Unavailable"
+    }
+
+    var fullChargeCapacitySubtitle: String {
+        guard let status else { return "Battery unavailable" }
+        if status.fullChargeCapacityMAh != nil {
+            return "Current usable maximum"
+        }
+        return "Not reported by macOS"
+    }
+
+    var capacityLossText: String {
+        status?.formattedCapacityLoss ?? "Unavailable"
+    }
+
+    var cycleCountText: String {
+        status?.formattedCycleCount ?? "Unavailable"
+    }
+
+    var cycleCountSubtitle: String {
+        guard let status else { return "Battery unavailable" }
+        if status.cycleCount != nil {
+            return "Completed charge cycles"
+        }
+        return "Not reported by macOS"
+    }
+
+    var batteryConditionText: String {
+        status?.formattedCondition ?? "Unavailable"
+    }
+
+    var batteryConditionSubtitle: String {
+        guard let status else { return "Battery unavailable" }
+        if status.batteryCondition != nil {
+            return "Reported by macOS"
+        }
+        return "Not reported by macOS"
+    }
+
+    var temperatureText: String {
+        status?.formattedTemperature ?? "Unavailable"
+    }
+
+    var temperatureSubtitle: String {
+        guard let status else { return "Battery unavailable" }
+        if status.temperatureCelsius != nil {
+            return "Internal battery sensor"
+        }
+        return "Sensor unavailable"
+    }
+
+    var adapterWattsText: String {
+        status?.formattedAdapterWatts ?? "Unavailable"
+    }
+
+    var adapterWattsSubtitle: String {
+        guard let status else { return "Battery unavailable" }
+        if status.isChargerConnected == false {
+            return "No adapter connected"
+        }
+        if status.adapterWatts != nil {
+            return "Adapter rated supply"
+        }
+        if status.isChargerConnected == true {
+            return "Rating not reported"
+        }
+        return "Adapter state unknown"
+    }
+
+    var voltageText: String {
+        status?.formattedVoltage ?? "Unavailable"
+    }
+
+    var voltageSubtitle: String {
+        guard let status else { return "Battery unavailable" }
+        if status.voltageMillivolts != nil {
+            return "Measured pack voltage"
+        }
+        return "Sensor unavailable"
+    }
+
+    var amperageText: String {
+        status?.formattedAmperage ?? "Unavailable"
+    }
+
+    var amperageSubtitle: String {
+        status?.formattedAmperageSubtitle ?? "Sensor unavailable"
+    }
+
+    var powerFlowDirection: PowerFlowDirection {
+        status?.powerFlowDirection ?? .unavailable
+    }
+
+    var powerSamples: [BatterySample] {
+        liveSamples.filter { $0.netPowerWatts != nil }
+    }
+
+    var minPowerWatts: Double? {
+        powerSamples.compactMap(\.netPowerWatts).min()
+    }
+
+    var maxPowerWatts: Double? {
+        powerSamples.compactMap(\.netPowerWatts).max()
+    }
+
     var accessibilitySummary: String {
         guard let status else {
             return "Battery status unavailable"

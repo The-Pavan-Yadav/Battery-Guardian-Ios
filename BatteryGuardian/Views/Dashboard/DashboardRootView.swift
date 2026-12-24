@@ -104,7 +104,7 @@ struct DashboardRootView: View {
 
                 Spacer()
 
-                if section != .overview {
+                if !section.isImplemented {
                     Text("Soon")
                         .font(.system(size: 9.5, weight: .medium))
                         .foregroundStyle(DashboardTheme.textTertiary)
@@ -133,7 +133,11 @@ struct DashboardRootView: View {
         switch viewModel.selectedSection {
         case .overview:
             OverviewView(viewModel: viewModel)
-        case .batteryHealth, .analytics, .charging, .settings:
+        case .batteryHealth:
+            BatteryHealthView(viewModel: viewModel)
+        case .charging:
+            ChargingView(viewModel: viewModel)
+        case .analytics, .settings:
             PlaceholderSectionView(section: viewModel.selectedSection)
         }
     }
