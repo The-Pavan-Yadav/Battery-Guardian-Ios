@@ -3,6 +3,7 @@ import SwiftUI
 
 struct BatteryPopoverView: View {
     let viewModel: BatteryMenuBarViewModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -16,16 +17,26 @@ struct BatteryPopoverView: View {
 
             Divider()
 
-            Button("Quit Battery Guardian") {
-                NSApplication.shared.terminate(nil)
+            VStack(spacing: 4) {
+                Button("Open Dashboard") {
+                    openWindow(id: "dashboard")
+                    NSApplication.shared.activate(ignoringOtherApps: true)
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 3)
+
+                Button("Quit Battery Guardian") {
+                    NSApplication.shared.terminate(nil)
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("q")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 3)
             }
-            .buttonStyle(.plain)
-            .keyboardShortcut("q")
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 2)
         }
         .padding(14)
-        .frame(width: 260)
+        .frame(width: 268)
     }
 
     private var headerSection: some View {
@@ -65,12 +76,25 @@ struct BatteryPopoverView: View {
                 .accessibilityHidden(true)
         }
 
-        HStack {
-            Text("Power Source")
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text(viewModel.powerSourceText)
-                .foregroundStyle(.primary)
+        VStack(spacing: 6) {
+            HStack {
+                Text("Power Source")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(viewModel.powerSourceText)
+                    .foregroundStyle(.primary)
+            }
+
+            if status.netPowerWatts != nil {
+                HStack {
+                    Text("Net Power")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(viewModel.netPowerText)
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                }
+            }
         }
         .font(.callout)
     }
@@ -93,16 +117,16 @@ struct BatteryPopoverView: View {
 
         switch status.chargingState {
         case .charging, .charged:
-            return .green
+            return DashboardTheme.accent
         case .notCharging:
-            return .accentColor
+            return DashboardTheme.accent.opacity(0.85)
         case .discharging:
             if let percentage = status.percentage {
                 if percentage <= 10 {
-                    return .red
+                    return DashboardTheme.critical
                 }
                 if percentage <= 20 {
-                    return .orange
+                    return DashboardTheme.warning
                 }
             }
             return .primary
