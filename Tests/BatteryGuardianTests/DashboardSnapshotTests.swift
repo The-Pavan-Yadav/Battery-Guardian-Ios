@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftUI
+import UniformTypeIdentifiers
 import XCTest
 @testable import BatteryGuardian
 
@@ -35,10 +36,11 @@ final class DashboardSnapshotTests: XCTestCase {
             throw XCTSkip("Set GENERATE_SCREENSHOTS=1 to render dashboard screenshots.")
         }
 
-        let outputDirPath = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"]
-            ?? FileManager.default.temporaryDirectory.appendingPathComponent("screenshots").path
-        let outputDir = URL(fileURLWithPath: outputDirPath, isDirectory: true)
+        let outputDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bg-screenshots", isDirectory: true)
+        try? FileManager.default.removeItem(at: outputDir)
         try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+        print("SNAPSHOT_OUTPUT_DIR=\(outputDir.path)")
 
         let now = Date()
         let fixtureStatus = BatteryStatus(
@@ -152,7 +154,11 @@ final class DashboardSnapshotTests: XCTestCase {
             }
 
             let fileURL = outputDir.appendingPathComponent(filename)
-            try pngData.write(to: fileURL)
+            try pngData.write(to: fileURL, options: .atomic)
+            let attachment = XCTAttachment(data: pngData, uniformTypeIdentifier: UTType.png.identifier)
+            attachment.name = filename
+            attachment.lifetime = .keepAlways
+            add(attachment)
             XCTAssertGreaterThan(pngData.count, 10_000, "Screenshot \(filename) is unexpectedly small")
         }
     }

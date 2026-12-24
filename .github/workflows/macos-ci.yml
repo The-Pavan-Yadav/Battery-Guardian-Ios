@@ -52,19 +52,32 @@ jobs:
 
       - name: Generate Dashboard Screenshots
         run: |
+          set -o pipefail
+          rm -rf "$RUNNER_TEMP/screenshots" "$RUNNER_TEMP/screenshots.xcresult" "$RUNNER_TEMP/snapshot-test.log"
           mkdir -p "$RUNNER_TEMP/screenshots"
           TEST_RUNNER_GENERATE_SCREENSHOTS=1 \
-          TEST_RUNNER_SCREENSHOT_DIR="$RUNNER_TEMP/screenshots" \
           xcodebuild test \
             -project BatteryGuardian.xcodeproj \
             -scheme BatteryGuardian \
             -configuration Debug \
             -destination 'platform=macOS' \
+            -resultBundlePath "$RUNNER_TEMP/screenshots.xcresult" \
             -only-testing:BatteryGuardianTests/DashboardSnapshotTests \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
-            DEVELOPMENT_TEAM=""
+            DEVELOPMENT_TEAM="" | tee "$RUNNER_TEMP/snapshot-test.log"
+          SNAPSHOT_DIR="$(grep -o 'SNAPSHOT_OUTPUT_DIR=.*' "$RUNNER_TEMP/snapshot-test.log" | tail -n 1 | cut -d= -f2- || true)"
+          if [ -n "$SNAPSHOT_DIR" ] && [ -d "$SNAPSHOT_DIR" ]; then
+            echo "Copying screenshots from $SNAPSHOT_DIR"
+            cp "$SNAPSHOT_DIR"/0*.png "$RUNNER_TEMP/screenshots/"
+          else
+            echo "SNAPSHOT_OUTPUT_DIR not found directly; searching sandbox containers"
+            find "$HOME/Library/Containers" -name '0[1-5]-*.png' -exec cp {} "$RUNNER_TEMP/screenshots/" \;
+          fi
           ls -lh "$RUNNER_TEMP/screenshots"
+          COUNT="$(find "$RUNNER_TEMP/screenshots" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+          echo "Collected screenshot count: $COUNT"
+          test "$COUNT" -eq 5
 
       - name: Upload Dashboard Screenshots
         uses: actions/upload-artifact@v4
