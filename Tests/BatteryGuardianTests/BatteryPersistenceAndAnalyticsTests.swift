@@ -300,7 +300,7 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
                 healthPercentage: 91,
                 fullChargeCapacityMAh: 4_550
             ),
-            // Discharging session (30 min, 64% -> 58%, i.e. 12%/hr)
+            // Discharging session (30 min, 64% -> 58%, i.e. 12%/hr) with 10-min intervals
             HistoricalBatteryRecord(
                 timestamp: t0.addingTimeInterval(9_000),
                 eventType: .sample,
@@ -308,6 +308,16 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
                 chargingState: .discharging,
                 powerSource: .battery,
                 netPowerWatts: -16.0,
+                healthPercentage: 91,
+                fullChargeCapacityMAh: 4_550
+            ),
+            HistoricalBatteryRecord(
+                timestamp: t0.addingTimeInterval(9_600),
+                eventType: .sample,
+                percentage: 60,
+                chargingState: .discharging,
+                powerSource: .battery,
+                netPowerWatts: -12.0,
                 healthPercentage: 91,
                 fullChargeCapacityMAh: 4_550
             ),
@@ -329,7 +339,7 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
             expectedSamplingInterval: 300
         )
 
-        XCTAssertEqual(summary.recordCount, 6)
+        XCTAssertEqual(summary.recordCount, 7)
         XCTAssertEqual(summary.gapCount, 1)
 
         // Ensure percentage segments are separated across the gap/wake boundary
@@ -344,8 +354,8 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
         XCTAssertEqual(summary.averageDischargeWatts ?? 0, -12.0, accuracy: 0.001)
         // 6% drop over 0.5h = 12%/h
         XCTAssertEqual(summary.averageDischargePercentPerHour ?? 0, 12.0, accuracy: 0.01)
-        XCTAssertEqual(summary.healthPoints.count, 6)
-        XCTAssertEqual(summary.capacityPoints.count, 6)
+        XCTAssertEqual(summary.healthPoints.count, 7)
+        XCTAssertEqual(summary.capacityPoints.count, 7)
     }
 
     func testAnalyticsDoesNotCreateSessionFromSinglePointOrAcrossSleep() {
@@ -455,7 +465,7 @@ final class BatteryPersistenceAndAnalyticsTests: XCTestCase {
 
     @MainActor
     func testViewModelPreferencesRestoreAndHistoryActions() throws {
-        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+        let t0 = Date()
         let status = BatteryStatus(
             percentage: 70,
             chargingState: .discharging,
